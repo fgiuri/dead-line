@@ -36,7 +36,12 @@ const app = {
 };
 
 // ---------------- Schermate ----------------
+// Cambia schermata. Torna in cima solo quando la schermata cambia davvero,
+// non a ogni aggiornamento della partita (che arriva circa ogni secondo).
+let schermataAttuale = null;
 function show(id) {
+  if (schermataAttuale === id) return;
+  schermataAttuale = id;
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
   window.scrollTo(0, 0);
 }
@@ -189,7 +194,7 @@ function onView(v) {
 function onEvent(e, v) {
   const me = v.me && v.me.id;
   if (e.type === 'frammento') { A.sfx('ok'); toast(`Frammento trovato: ${e.simbolo}`); }
-  else if (e.type === 'errore') { A.sfx('errore'); document.body.classList.add('glitch'); setTimeout(() => document.body.classList.remove('glitch'), 500); }
+  else if (e.type === 'errore') { A.sfx('errore'); const scr = document.querySelector('.screen.active'); if (scr) { scr.classList.add('glitch'); setTimeout(() => scr.classList.remove('glitch'), 500); } }
   else if (e.type === 'salvo' && e.pid === me) { toast('Sei sopravvissuto. Per ora.'); }
   else if (e.type === 'quasi') { spavento(true); toast('Seconda possibilità usata. Non ce ne saranno altre.', 4000); }
 }
@@ -422,6 +427,7 @@ function renderRuolo() {
   }
   const altri = v.players.filter((p) => p.alive && p.id !== v.me.id);
   const pronto = v.sabotaggi > 0 && v.sabotaggioTra <= 0;
+  const selPrima = $('#sab-target') && $('#sab-target').value;
   patch('ruolo', body, { s: v.sabotaggi, t: Math.ceil(v.sabotaggioTra / 1000), altri }, () => `
     <h2>Il tuo ruolo</h2>
     <p class="task-big" style="color:var(--red2)">Sei il <b>complice</b>.</p>
@@ -432,6 +438,8 @@ function renderRuolo() {
       <select id="sab-target">${altri.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
       <button class="btn" data-sab="disturbo" ${pronto ? '' : 'disabled'}>Disturbo: indizi illeggibili per 40 s</button>
       <button class="btn" data-sab="chiamata" ${pronto ? '' : 'disabled'}>Chiamata: fai squillare il suo telefono</button>` : '<p class="hint">Hai finito i sabotaggi.</p>'}`);
+  const sel = $('#sab-target');
+  if (sel && selPrima && altri.some((p) => p.id === selPrima)) sel.value = selPrima;
   body.querySelectorAll('[data-sab]').forEach((b) => {
     b.onclick = () => {
       const target = $('#sab-target').value;
