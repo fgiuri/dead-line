@@ -14,6 +14,11 @@ export const CONFIG = {
     { urls: 'stun:stun1.l.google.com:19302' },
   ],
 
+  // Server TURN gratuito di Metered (Open Relay, 20 GB al mese): serve quando i telefoni sono su reti diverse
+  // (4G/5G, Wi-Fi diverse o Wi-Fi "ospiti"). Crea un account gratis su metered.ca, poi scrivi qui
+  // il nome della tua app (quello prima di .metered.live) e la chiave API. Lascia vuoto per non usarlo.
+  metered: { app: '', apiKey: '' },
+
   // File audio opzionali: se li metti nella cartella audio/ vengono usati al posto dei suoni generati.
   audio: {
     squillo: 'audio/squillo.mp3',

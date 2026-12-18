@@ -23,11 +23,31 @@ async function loadPeer() {
   return peerLib;
 }
 
-function peerOptions() {
-  const o = { debug: 0, ...(CONFIG.server || {}) };
-  if (CONFIG.iceServers && CONFIG.iceServers.length) o.config = { iceServers: CONFIG.iceServers };
-  return o;
+// Server ICE: STUN fissi + eventuali TURN di Metered (scaricati una volta sola).
+let iceCache = null;
+async function iceServers() {
+  if (iceCache) return iceCache;
+  let lista = (CONFIG.iceServers || []).slice();
+  const m = CONFIG.metered || {};
+  if (m.app && m.apiKey) {
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
+      const r = await fetch(`https://${m.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(m.apiKey)}`, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (r.ok) { const turn = await r.json(); if (Array.isArray(turn)) lista = lista.concat(turn); }
+    } catch (_) { /* senza TURN funziona lo stesso sulla stessa Wi-Fi */ }
+  }
+  iceCache = lista;
+  return lista;
 }
+
+let opzioni = null;
+async function preparaOpzioni() {
+  const ice = await iceServers();
+  opzioni = { debug: 0, ...(CONFIG.server || {}) };
+  if (ice.length) opzioni.config = { iceServers: ice };
+}
+function peerOptions() { return opzioni || { debug: 0, ...(CONFIG.server || {}) }; }
 
 // ---------- HOST ----------
 // handlers: { onMessage(clientId, msg), onDisconnect(clientId) }
@@ -45,6 +65,7 @@ export async function openHost(code, handlers) {
   }
 
   const Peer = await loadPeer();
+  await preparaOpzioni();
   const conns = new Map(); // clientId -> connection
   let peer = null, chiuso = false, timerRiprova = null, tentativi = 0;
   const stato = (ok) => { try { handlers.onStatus && handlers.onStatus(ok); } catch (_) { /* ignora */ } };
@@ -134,9 +155,10 @@ export async function openClient(code, cid, handlers) {
   }
 
   const Peer = await loadPeer();
+  await preparaOpzioni();
   let peer = null, conn = null, chiuso = false, tentativi = 0, tentativiInizio = 0;
   const coda = [];
-  let timeoutConn = null;
+  let timeoutConn = null, giaConnesso = false;
 
   const connetti = () => new Promise((resolve, reject) => {
     handlers.onStatus('connessione');
@@ -160,11 +182,14 @@ export async function openClient(code, cid, handlers) {
     const avvia = () => {
       conn = peer.connect(peerId(code), { reliable: true, serialization: 'json' });
       clearTimeout(timeoutConn);
-      timeoutConn = setTimeout(() => reject(new Error('timeout')), 15000);
+      timeoutConn = setTimeout(() => {
+        if (!giaConnesso) handlers.onStatus('errore', 'Ho trovato la partita ma non riesco a collegarmi al telefono dell\'host. Succede quando siete su reti diverse (4G/5G o Wi-Fi diverse): mettetevi tutti sulla stessa Wi-Fi, oppure va attivato il server TURN.');
+        reject(new Error('timeout'));
+      }, 15000);
       const timeout = timeoutConn;
       conn.on('open', () => {
         clearTimeout(timeout);
-        tentativi = 0;
+        tentativi = 0; giaConnesso = true;
         conn.send({ t: 'hello', cid });
         while (coda.length) conn.send(coda.shift());
         handlers.onStatus('connesso');
