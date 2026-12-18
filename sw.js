@@ -1,6 +1,6 @@
 // Dead Line — service worker: rende l'app installabile e veloce da riaprire.
 // Cambia VERSIONE ogni volta che pubblichi modifiche, così i telefoni scaricano i file nuovi.
-const VERSIONE = 'dl-v2';
+const VERSIONE = 'dl-v3';
 const FILE = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './js/app.js', './js/host.js', './js/net.js', './js/data.js', './js/audio.js', './js/config.js',
