@@ -14,9 +14,14 @@ const store = {
 const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 
 // identificativo stabile di questo telefono (serve per riconnettersi)
-let cid = store.get('lm-cid');
-if (!cid) { cid = 'p' + Math.random().toString(36).slice(2, 10); store.set('lm-cid', cid); }
-if (isLocale()) cid = 'p' + Math.random().toString(36).slice(2, 10); // in prova locale ogni scheda è un giocatore
+// Ogni scheda/finestra ha il suo: se apri il gioco due volte nello stesso browser
+// (es. crei la partita in una scheda ed entri da un'altra) non vengono scambiati per la stessa persona.
+let cid = null;
+try { cid = sessionStorage.getItem('lm-cid'); } catch (_) { /* ignora */ }
+if (!cid || isLocale()) {
+  cid = 'p' + Math.random().toString(36).slice(2, 10);
+  try { sessionStorage.setItem('lm-cid', cid); } catch (_) { /* ignora */ }
+}
 
 const app = {
   mode: null,       // 'host' | 'client'
@@ -104,6 +109,7 @@ $('#btn-crea').addEventListener('click', async () => {
         net = await openHost(code, {
           onMessage: (pid, msg) => app.game && app.game.handle(pid, msg),
           onDisconnect: (pid) => app.game && app.game.disconnected(pid),
+          onStatus: (ok) => setConn(ok ? '' : 'Stanza non raggiungibile, mi ricollego…'),
         });
       } catch (err) {
         if (err && err.type === 'unavailable-id' && tent++ < 5) continue; // codice già usato: ne provo un altro
