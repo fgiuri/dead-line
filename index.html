@@ -71,6 +71,7 @@
       </div>
     </header>
     <div id="banners"></div>
+    <div id="esplora-area"></div>
     <h2>I tuoi indizi</h2>
     <div id="pezzi"></div>
     <h2>Frammenti del codice</h2>
@@ -121,7 +122,18 @@
       <div id="call-countdown" class="call-countdown">00</div>
       <div id="call-title" class="call-title"></div>
       <div id="call-task" class="call-task"></div>
+      <div id="call-help" class="call-help"></div>
     </div>
+  </div>
+
+  <!-- STANZA 3D -->
+  <div id="esplora" class="overlay">
+    <div id="stanza-3d" class="stanza-3d"></div>
+    <div class="esplora-top">
+      <span id="esplora-info"></span>
+      <button id="btn-esplora-chiudi" class="btn small-btn">Torna agli indizi</button>
+    </div>
+    <div class="esplora-hint">Trascina per guardarti intorno · tocca per aprire</div>
   </div>
 
   <!-- INTRO -->
@@ -165,20 +177,25 @@
       <p><b>Dead Line</b> è un horror cooperativo per 3–8 giocatori nella stessa stanza, ognuno col suo telefono. Uno crea la partita e gli altri entrano col codice di 4 lettere.</p>
       <h3>Obiettivo</h3>
       <p>Trovate il <b>codice d'uscita</b> di 4 cifre prima che finisca il tempo. Ogni cifra si ottiene risolvendo un enigma, e i pezzi di ogni enigma sono <b>divisi tra i telefoni</b>: chi vede i simboli non ha la legenda, chi ha la legenda non ha il lucchetto. Dovete parlarvi.</p>
+      <p><b>Stanza 3D</b> (se l'host la attiva): all'inizio i tuoi indizi sono <b>nascosti</b>. Premi «🔦 Esplora la stanza», trascina il dito per guardarti intorno e tocca cassetti, armadio, specchio, cuscino, scatola, quadro e baule per trovarli.</p>
       <p>Ogni enigma risolto dà un frammento (es. ▲ = 7). Un giocatore conosce l'<b>ordine</b> dei simboli: senza di lui il codice non si compone.</p>
+      <p>Su ogni carta indizio c'è scritto <b>cosa deve fare chi la possiede</b> (👉). Ci sono 10 tipi di enigmi diversi: ogni partita ne pesca 4 a caso.</p>
       <h3>Il Chiamante</h3>
-      <p>A caso, il telefono di qualcuno squilla. Rispondi: il Chiamante ti dà un ordine con un conto alla rovescia. Se non lo esegui in tempo, <b>muori. E se muore uno, perdete tutti.</b></p>
+      <p>A caso, il telefono di qualcuno squilla. Rispondi: il Chiamante ti dà una prova con un conto alla rovescia, e sotto trovi scritto passo per passo cosa fare. <b>Ogni errore toglie secondi al timer di tutti.</b> Se il conto alla rovescia arriva a zero, chi è al telefono <b>muore. E se muore uno, perdete tutti.</b></p>
+      <p>Ci sono 16 prove diverse e il Chiamante non ripete le ultime uscite. Alcune si fanno da soli, altre hanno bisogno di tutto il gruppo:</p>
       <ul>
-        <li>Scrivere la parola comparsa sul telefono di un altro</li>
-        <li>Tenere il dito sullo schermo senza staccarlo</li>
-        <li>Girare il telefono a faccia in giù senza toccarlo</li>
-        <li>Scuotere il telefono per far ripartire un cuore</li>
-        <li>Ricordare un numero pronunciato dal Chiamante</li>
-        <li>Convincere un altro a cedere 2 minuti del timer</li>
+        <li><b>Riscatto</b>: gli altri vedono le cifre, chi è al telefono vede l'ordine. Componete il codice insieme.</li>
+        <li><b>Descrivi</b>: chi è al telefono descrive un simbolo, un altro deve trovarlo tra 8 simili.</li>
+        <li><b>Appello</b>: chi è al telefono detta un codice e tutti gli altri devono scriverlo.</li>
+        <li><b>Parola</b>: un altro vede una parola e deve dirla a chi è al telefono.</li>
+        <li><b>Torcia</b> (con la stanza 3D): la luce si spegne e devi trovare la bambola nella stanza al buio.</li>
+        <li>Da soli: tieni premuto, telefono a faccia in giù, scuoti, ricorda il numero, ripeti la sequenza di luci, conta i lampi rossi, tocca il simbolo giusto, conto a catena, numeri in ordine, trova l'intruso, ferma la lancetta.</li>
       </ul>
+      <p>Quando qualcuno ha bisogno di te, in cima al tuo schermo compare un riquadro rosso con le istruzioni.</p>
       <p>Verso la fine le chiamate diventano più frequenti. Il Chiamante non chiama mai due volte di fila la stessa persona.</p>
       <h3>Penalità</h3>
       <ul>
+        <li>Errore durante una chiamata: da −5 a −20 secondi, a seconda della prova</li>
         <li>Risposta sbagliata a un enigma: −30 secondi</li>
         <li>Codice d'uscita sbagliato: −60 secondi</li>
         <li>Timer a zero: il Chiamante arriva. Avete perso.</li>
@@ -193,7 +210,7 @@
       <ul>
         <li>Giocate al buio, col volume alto.</li>
         <li>Il telefono dell'host fa da "server": deve restare acceso con l'app aperta.</li>
-        <li>Meglio essere tutti sulla stessa Wi-Fi.</li>
+        <li>Funziona anche su reti diverse (Wi-Fi e 4G/5G): se il collegamento diretto non riesce, il gioco passa da solo da un server ponte.</li>
         <li>Su iPhone aggiungi l'app alla schermata Home (Condividi → Aggiungi alla schermata Home).</li>
       </ul>
       <button class="btn" data-close>Chiudi</button>

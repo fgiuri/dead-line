@@ -14,7 +14,18 @@ export const CONFIG = {
     { urls: 'stun:stun1.l.google.com:19302' },
   ],
 
-  // Server TURN gratuito di Metered (Open Relay, 20 GB al mese): serve quando i telefoni sono su reti diverse
+  // "Ponte": se i telefoni non riescono a collegarsi direttamente (reti diverse, 4G/5G, Wi-Fi ospiti)
+  // i messaggi passano da un server MQTT pubblico e gratuito. Non serve nessun account.
+  // Si provano in ordine: se il primo non risponde si usa il secondo.
+  ponte: {
+    attivo: true,
+    broker: [
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt',
+    ],
+  },
+
+  // Server TURN gratuito di Metered (Open Relay, 20 GB al mese): facoltativo: rende più veloce il collegamento tra reti diverse
   // (4G/5G, Wi-Fi diverse o Wi-Fi "ospiti"). Crea un account gratis su metered.ca, poi scrivi qui
   // il nome della tua app (quello prima di .metered.live) e la chiave API. Lascia vuoto per non usarlo.
   metered: { app: '', apiKey: '' },

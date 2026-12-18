@@ -115,7 +115,7 @@ input:focus, select:focus { border-color: var(--red); }
 .banner { border-radius: 12px; padding: 14px; margin: 10px 0; border: 1px solid var(--line); background: var(--card); }
 .banner.red { border-color: var(--red); background: #2a0b0b; animation: glow 1.4s infinite; }
 .banner.word { text-align: center; }
-.banner.word .w { font-size: 38px; letter-spacing: .12em; color: #fff; margin: 6px 0; font-weight: bold; }
+.banner.word .w, .banner.aiuto .w { font-size: 38px; letter-spacing: .12em; color: #fff; margin: 6px 0; font-weight: bold; }
 .banner .btn { margin-bottom: 0; }
 @keyframes glow { 50% { box-shadow: 0 0 24px rgba(255,0,0,.35); } }
 
@@ -165,7 +165,7 @@ input:focus, select:focus { border-color: var(--red); }
 
 /* chiamata */
 #call { flex-direction: column; background: #050303; }
-.call-ring, .call-active { display: none; flex: 1; flex-direction: column; padding: calc(40px + env(safe-area-inset-top)) 22px calc(40px + env(safe-area-inset-bottom)); }
+.call-ring, .call-active { display: none; flex: 1; flex-direction: column; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(40px + env(safe-area-inset-top)) 22px calc(40px + env(safe-area-inset-bottom)); }
 #call.ringing .call-ring { display: flex; }
 #call.active .call-active { display: flex; }
 .caller { flex: 1; text-align: center; padding-top: 40px; }
@@ -185,7 +185,7 @@ input:focus, select:focus { border-color: var(--red); }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--red2); animation: pulse 1s infinite; }
 .call-countdown { font-size: 88px; font-weight: bold; text-align: center; color: var(--red2); margin: 10px 0 0; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(255,0,0,.5); }
 .call-title { text-align: center; font-family: var(--display); font-size: 22px; margin: 6px 0 18px; }
-.call-task { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.call-task { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; }
 .hold { width: 220px; height: 220px; margin: 0 auto; border-radius: 50%; border: 3px solid var(--red); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 17px; touch-action: none; background: radial-gradient(circle, #2a0b0b, #0a0505); position: relative; }
 .hold.on { border-color: var(--green); background: radial-gradient(circle, #0f2a18, #050a07); }
 .progress { height: 14px; background: #2a1a18; border-radius: 7px; overflow: hidden; margin: 16px 0; }
@@ -227,3 +227,71 @@ input:focus, select:focus { border-color: var(--red); }
 
 .glitch { animation: glitchy .3s infinite; }
 @keyframes glitchy { 0%{transform:translate(0)} 20%{transform:translate(-2px,1px); filter:hue-rotate(90deg)} 40%{transform:translate(2px,-1px)} 60%{transform:translate(-1px,2px); filter:invert(.1)} 100%{transform:translate(0)} }
+
+/* istruzioni e nuove prove */
+.call-countdown { font-size: 64px; }
+.call-help { margin-top: 14px; background: #120a09; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 14px; color: #d8ccc2; }
+.call-help ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.45; }
+.spiega { font-size: 13.5px; color: #d8ccc2; background: #140b0a; border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; line-height: 1.4; }
+.shake { animation: nope .35s; }
+.timer.meno { animation: meno .8s; }
+@keyframes meno { 0%{color:#fff; transform:scale(1.25)} 100%{transform:scale(1)} }
+.banner.aiuto { text-align: left; }
+.aiuto-tit { font-weight: bold; margin-bottom: 4px; }
+.banner.aiuto p { margin: 4px 0 8px; font-size: 14px; }
+.riscatto { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.riscatto span { display: flex; flex-direction: column; align-items: center; background: #000; border: 1px solid var(--red); border-radius: 10px; padding: 6px 14px; }
+.riscatto i { font-style: normal; font-size: 20px; color: var(--muted); }
+.riscatto b { font-size: 30px; }
+.scelte { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.scelta { font-size: 30px; padding: 10px 0; background: #000; color: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.scelta:active { border-color: var(--red2); }
+.simbolo-big { font-size: 96px; text-align: center; line-height: 1.1; margin: 6px 0; }
+.simbolo-big.num { font-size: 72px; letter-spacing: .15em; font-weight: bold; }
+.ordine.big { font-size: 34px; text-align: center; letter-spacing: .3em; }
+.appello { list-style: none; padding: 0; text-align: center; color: var(--muted); }
+.appello li.ok { color: var(--green); }
+.pads { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 280px; margin: 0 auto; width: 100%; }
+.pad { aspect-ratio: 1; border-radius: 16px; border: 0; opacity: .35; transition: opacity .1s, transform .1s; }
+.pad.on { opacity: 1; transform: scale(1.05); box-shadow: 0 0 24px currentColor; }
+.pad.p0 { background: #d42020; color: #d42020; } .pad.p1 { background: #2f6fe0; color: #2f6fe0; }
+.pad.p2 { background: #f2c91c; color: #f2c91c; } .pad.p3 { background: #22b35a; color: #22b35a; }
+.flash { height: 160px; border-radius: 16px; background: #111; transition: background .08s; }
+.flash.rosso { background: #ff1a1a; box-shadow: 0 0 40px #f00; }
+.flash.bianco { background: #fff; box-shadow: 0 0 40px #fff; }
+.sym-target { font-size: 30px; color: #fff; }
+.btn.big { font-size: 22px; padding: 18px; }
+.conto { font-size: 20px; line-height: 1.7; text-align: center; background: #120a09; border-radius: 12px; padding: 10px; }
+.numgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.nb { font-size: 24px; padding: 14px 0; background: #1a0f0e; color: #fff; border: 1px solid var(--line); border-radius: 10px; font-family: var(--font); }
+.nb.ok { opacity: .25; }
+.symgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.sb { font-size: 26px; padding: 10px 0; background: #1a0f0e; color: #fff; border: 1px solid var(--line); border-radius: 8px; font-family: var(--font); }
+.meter { position: relative; height: 54px; background: #1a0f0e; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.meter .zona { position: absolute; top: 0; bottom: 0; background: rgba(220,30,30,.55); }
+.meter .ago { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 10px #fff; }
+.switches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.sw { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 22px; padding: 12px 0; background: #1a0f0e; color: #fff; border: 1px solid var(--line); border-radius: 10px; font-family: var(--font); }
+.sw .lev { width: 14px; height: 24px; border-radius: 4px; background: #444; }
+.sw.on { border-color: var(--green); } .sw.on .lev { background: var(--green); box-shadow: 0 0 10px var(--green); }
+.lamps { display: flex; gap: 14px; justify-content: center; margin: 10px 0; }
+.lamp { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lamp span { width: 46px; height: 46px; border-radius: 50%; box-shadow: 0 0 18px rgba(255,255,255,.2); }
+.lamp small { color: var(--muted); font-size: 12px; }
+.clock { display: flex; flex-direction: column; align-items: center; font-size: 28px; }
+.clock b { font-size: 20px; }
+.equazioni { font-size: 24px; text-align: center; line-height: 1.6; }
+.grid4.letters td { font-size: 20px; font-weight: bold; }
+.grid4.small-t td, .grid4.small-t th { font-size: 13px; padding: 4px; }
+
+/* stanza 3D */
+#esplora { z-index: 45; background: #000; }
+.stanza-3d { position: absolute; inset: 0; }
+.esplora-top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; pointer-events: none; }
+.esplora-top > * { pointer-events: auto; }
+#esplora-info { background: rgba(0,0,0,.65); padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.small-btn { width: auto; padding: 10px 14px; font-size: 14px; margin: 0; background: rgba(20,10,10,.85); }
+.esplora-hint { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: rgba(255,255,255,.55); font-size: 13px; pointer-events: none; }
+.btn.esplora { font-size: 18px; }
+.torcia-box { height: 56vh; min-height: 280px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); position: relative; }
+.nb.buio { background: #050303; color: #444; }

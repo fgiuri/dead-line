@@ -3,7 +3,7 @@
 
 import {
   SCENARI, DIFFICOLTA, CHIAMATE, PENALITA, SIMBOLI_FRAMMENTI, COLORI_FILI,
-  MIN_GIOCATORI, MAX_GIOCATORI, MIN_GIOCATORI_COMPLICE,
+  MIN_GIOCATORI, MAX_GIOCATORI, MIN_GIOCATORI_COMPLICE, SIMBOLI_DESCRIVI, INTRUSI, PEZZI_COMUNI,
 } from './data.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -16,6 +16,7 @@ const shuffle = (arr) => {
 };
 const norm = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
 const ALFABETO = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const NASCONDIGLI_ID = ['cassetto1', 'cassetto2', 'cassetto3', 'armadio', 'specchio', 'cuscino', 'scatola', 'quadro', 'baule'];
 
 // ---------- Generazione enigmi ----------
 
@@ -74,7 +75,8 @@ function genDiario(sc) {
 }
 
 function genCifrario(sc, escludi) {
-  const parola = pick(sc.parole.filter((p) => p !== escludi && p.length <= 8));
+  const no = [].concat(escludi || []);
+  const parola = pick(sc.parole.filter((p) => !no.includes(p) && p.length <= 8));
   const k = rint(1, 4);
   const cifrata = parola.split('').map((ch) => ALFABETO[(ALFABETO.indexOf(ch) + k) % 26]).join('');
   return {
@@ -86,6 +88,124 @@ function genCifrario(sc, escludi) {
   };
 }
 
+function genInterruttori(sc, escludi) {
+  const parola = pick(sc.parole.filter((p) => !escludi.has(p) && new Set(p).size >= 4));
+  const dentro = shuffle([...new Set(parola)]).slice(0, rint(2, 4));
+  const fuori = shuffle(ALFABETO.split('').filter((ch) => !parola.includes(ch))).slice(0, 6 - dentro.length);
+  const lettere = shuffle([...dentro, ...fuori]);
+  const negata = Math.random() < 0.4;
+  const accese = lettere.filter((ch) => (negata ? !parola.includes(ch) : parola.includes(ch)));
+  return {
+    tipo: 'interruttori', parola,
+    soluzione: accese.slice().sort().join(''),
+    indizio: { lettere },
+    chiave: { regola: negata
+      ? `Accendi solo gli interruttori con una lettera che NON compare nella parola «${parola}». Tutti gli altri spenti.`
+      : `Accendi solo gli interruttori con una lettera che compare nella parola «${parola}». Tutti gli altri spenti.` },
+    input: null, // si risponde dal pannello, sul telefono dell'indizio
+  };
+}
+
+const COLORI_LAMPADE = ['rosso', 'blu', 'giallo', 'verde', 'viola'];
+function genColori() {
+  const tabella = [0, 1, 2].map(() => {
+    const cifre = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    return COLORI_LAMPADE.map((c, i) => [c, cifre[i]]);
+  });
+  const lampade = [0, 1, 2].map(() => pick(COLORI_LAMPADE));
+  return {
+    tipo: 'colori',
+    soluzione: lampade.map((c, i) => tabella[i].find((x) => x[0] === c)[1]).join(''),
+    indizio: { lampade },
+    chiave: { tabella },
+    input: { formato: 'cifre', lunghezza: 3 },
+  };
+}
+
+function genLettere(sc, escludi) {
+  const parola = pick(sc.parole.filter((p) => !escludi.has(p) && p.length >= 4 && p.length <= 7));
+  const celle = shuffle(Array.from({ length: 25 }, (_, i) => i)).slice(0, parola.length);
+  const griglia = Array.from({ length: 25 }, () => pick(ALFABETO));
+  parola.split('').forEach((ch, i) => { griglia[celle[i]] = ch; });
+  const righe = 'ABCDE';
+  return {
+    tipo: 'lettere', parola,
+    soluzione: parola,
+    indizio: { griglia: [0, 1, 2, 3, 4].map((r) => griglia.slice(r * 5, r * 5 + 5)) },
+    chiave: { coordinate: celle.map((c) => righe[Math.floor(c / 5)] + (c % 5 + 1)) },
+    input: { formato: 'testo' },
+  };
+}
+
+function genAnagramma(sc, escludi) {
+  const parola = pick(sc.parole.filter((p) => !escludi.has(p) && p.length >= 6));
+  let mix = parola;
+  for (let i = 0; i < 10 && mix === parola; i++) mix = shuffle(parola.split('')).join('');
+  return {
+    tipo: 'anagramma', parola,
+    soluzione: parola,
+    indizio: { lettere: mix.split('') },
+    chiave: { testo: `Ha ${parola.length} lettere. Comincia con «${parola[0]}» e finisce con «${parola[parola.length - 1]}». La terza lettera è «${parola[2]}».` },
+    input: { formato: 'testo' },
+  };
+}
+
+function genBilancia(sc) {
+  const [A, B, C] = shuffle(sc.glifi).slice(0, 3);
+  const a = rint(2, 7), b = rint(1, 9), c = rint(1, 9);
+  const eq = shuffle([
+    `${A} + ${A} + ${B} = ${2 * a + b}`,
+    `${B} + ${C} = ${b + c}`,
+  ]);
+  return {
+    tipo: 'bilancia',
+    soluzione: String(c),
+    indizio: { equazioni: eq, cerca: C },
+    chiave: { testo: `${A} vale ${a}.` },
+    input: { formato: 'numero' },
+  };
+}
+
+const REGOLE_OROLOGI = [
+  { t: 'La cifra è l\'ultima cifra dei minuti.', f: (h, m) => m % 10 },
+  { t: 'Somma le cifre dell\'ora (solo le ore, non i minuti). Se viene 10 o più, tieni solo l\'ultima cifra.', f: (h) => String(h).split('').reduce((x, y) => x + +y, 0) % 10 },
+  { t: 'Prendi l\'ora (solo le ore) e aggiungi 3. Tieni solo l\'ultima cifra.', f: (h) => (h + 3) % 10 },
+  { t: 'La cifra è la prima cifra dei minuti più 1.', f: (h, m) => (Math.floor(m / 10) + 1) % 10 },
+];
+function genOrologi() {
+  const regola = pick(REGOLE_OROLOGI);
+  const orari = [0, 1, 2].map(() => [rint(1, 12), rint(0, 59)]);
+  return {
+    tipo: 'orologi',
+    soluzione: orari.map(([h, m]) => regola.f(h, m)).join(''),
+    indizio: { orari: orari.map(([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`) },
+    chiave: { regola: regola.t },
+    input: { formato: 'cifre', lunghezza: 3 },
+  };
+}
+
+// Sceglie 4 enigmi diversi a caso fra tutti quelli disponibili.
+function scegliEnigmi(sc) {
+  const usate = new Set();
+  const conParola = (pz) => { if (pz.parola) usate.add(pz.parola); if (pz.tipo === 'diario' || pz.tipo === 'cifrario') usate.add(pz.soluzione); return pz; };
+  const GEN = {
+    glifi: () => genGlifi(sc), fili: () => genFili(), diario: () => genDiario(sc),
+    cifrario: () => genCifrario(sc, [...usate]), interruttori: () => genInterruttori(sc, usate),
+    colori: () => genColori(), lettere: () => genLettere(sc, usate), anagramma: () => genAnagramma(sc, usate),
+    bilancia: () => genBilancia(sc), orologi: () => genOrologi(),
+  };
+  // al massimo un enigma "a parola" tra diario, lettere, anagramma e cifrario... per non farli tutti uguali
+  const scelti = [];
+  const parolieri = ['diario', 'cifrario', 'lettere', 'anagramma'];
+  for (const t of shuffle(Object.keys(GEN))) {
+    if (scelti.length >= 4) break;
+    if (parolieri.includes(t) && scelti.filter((x) => parolieri.includes(x)).length >= 2) continue;
+    if ((t === 'glifi' || t === 'colori') && scelti.some((x) => x === 'glifi' || x === 'colori')) continue;
+    scelti.push(t);
+  }
+  return scelti.map((t) => conParola(GEN[t]()));
+}
+
 // ---------- Motore ----------
 
 export class HostGame {
@@ -93,7 +213,7 @@ export class HostGame {
     this.code = roomCode;
     this.send = send; // (playerId, messaggio) => void
     this.s = this.statoLobby([]);
-    this.s.settings = { storia: 'ospedale', diff: 'normale', seconda: true, complice: false };
+    this.s.settings = { storia: 'ospedale', diff: 'normale', seconda: true, complice: false, stanza3d: true };
     this.lastBroadcast = 0;
     this.dirty = true;
     this.eventSeq = 0;
@@ -142,9 +262,11 @@ export class HostGame {
       case 'callAnswered': return this.onCallAnswered(p, m);
       case 'callResult': return this.onCallResult(p, m);
       case 'callText': return this.onCallText(p, m);
-      case 'sacrifice': return this.onSacrifice(p, m);
+      case 'callMiss': return this.onCallMiss(p, m);
+      case 'callHelp': return this.onCallHelp(p, m);
       case 'sabotage': return this.onSabotage(p, m);
       case 'vote': return this.onVote(p, m);
+      case 'cerca': return this.onCerca(p, m);
       default: return;
     }
   }
@@ -193,8 +315,7 @@ export class HostGame {
     if (conComplice) pick(players).role = 'complice';
 
     // enigmi
-    const diario = genDiario(sc);
-    const puzzles = shuffle([genGlifi(sc), genFili(), diario, genCifrario(sc, diario.soluzione)]);
+    const puzzles = shuffle(scegliEnigmi(sc));
     const simboli = shuffle(SIMBOLI_FRAMMENTI);
     const ordine = shuffle(puzzles.map((_, i) => i)); // ordine dei frammenti nel codice finale
     const ordinePlayers = shuffle(players.map((p) => p.id));
@@ -224,7 +345,9 @@ export class HostGame {
       totalMs: df.minuti * 60000,
       endsAt: now + df.minuti * 60000,
       puzzles, ordine, custodeOrdine,
-      call: null, lastCalled: null,
+      stanza3d: st.stanza3d !== false,
+      nascosti: {}, trovati: {}, aperti: {},
+      call: null, lastCalled: null, recentCalls: [],
       nextCallAt: now + 30000 + rnd(0, 15000),
       disturbo: {},
       sabotaggi: conComplice ? 2 : 0, sabotaggioCooldown: 0,
@@ -232,7 +355,46 @@ export class HostGame {
       result: null,
       feed: [], events: [],
     });
+    if (this.s.stanza3d) this.nascondiIndizi();
     this.pushFeed(`La partita è iniziata: ${sc.nome}.`);
+    this.dirty = true;
+  }
+
+  // Stanza 3D: ogni pezzo di ogni giocatore finisce in un nascondiglio diverso della sua stanza.
+  nascondiIndizi() {
+    const s = this.s;
+    s.players.forEach((p) => {
+      const chiavi = [];
+      s.puzzles.forEach((pz, i) => {
+        if (pz.ruoli.indizio === p.id) chiavi.push(i + ':indizio');
+        if (pz.ruoli.chiave === p.id) chiavi.push(i + ':chiave');
+        if (pz.input && pz.ruoli.input === p.id) chiavi.push(i + ':input');
+      });
+      if (s.custodeOrdine === p.id) chiavi.push('ordine');
+      let posti = shuffle(NASCONDIGLI_ID);
+      const mappa = {};
+      chiavi.forEach((k, j) => { if (j && j % posti.length === 0) posti = shuffle(NASCONDIGLI_ID); mappa[k] = posti[j % posti.length]; });
+      s.nascosti[p.id] = mappa;
+      s.trovati[p.id] = [];
+      s.aperti[p.id] = [];
+    });
+  }
+
+  trovato(pid, chiave) {
+    const s = this.s;
+    if (!s.stanza3d) return true;
+    const t = s.trovati[pid];
+    return !t || t.includes(chiave) || !(s.nascosti[pid] && s.nascosti[pid][chiave]);
+  }
+
+  onCerca(p, m) {
+    const s = this.s;
+    if (!p || s.phase !== 'playing' || !s.stanza3d || !s.nascosti[p.id]) return;
+    const spot = String(m.spot || '');
+    if (!NASCONDIGLI_ID.includes(spot)) return;
+    if (!s.aperti[p.id].includes(spot)) s.aperti[p.id].push(spot);
+    const nuovi = Object.entries(s.nascosti[p.id]).filter(([k, v]) => v === spot && !s.trovati[p.id].includes(k)).map(([k]) => k);
+    s.trovati[p.id].push(...nuovi);
     this.dirty = true;
   }
 
@@ -296,7 +458,7 @@ export class HostGame {
     this.s.nextCallAt = this.now() + (ms ?? this.intervalloChiamata());
   }
 
-  creaChiamata(targetId) {
+  creaChiamata(targetId, tipoForzato) {
     const vivi = this.s.players.filter((p) => p.alive && p.connected);
     let target = targetId ? this.player(targetId) : null;
     if (!target) {
@@ -305,26 +467,78 @@ export class HostGame {
     }
     if (!target) return;
     const altri = vivi.filter((p) => p.id !== target.id);
-    const tipi = ['parola', 'premi', 'giu', 'agita', 'memoria'];
-    if (altri.length) tipi.push('sacrificio');
-    let tipo = pick(tipi);
-    if (tipo === 'parola' && !altri.length) tipo = 'premi';
+    // niente ripetizioni: escludo gli ultimi tipi usati; le prove di gruppo escono più spesso se siete in tanti
+    const recenti = this.s.recentCalls || [];
+    let tipi = Object.keys(CHIAMATE).filter((t) => !(CHIAMATE[t].coop && !altri.length) && !(CHIAMATE[t].stanza && !this.s.stanza3d));
+    const freschi = tipi.filter((t) => !recenti.includes(t));
+    if (freschi.length) tipi = freschi;
+    const pesati = [];
+    tipi.forEach((t) => { const w = CHIAMATE[t].coop ? (altri.length >= 2 ? 3 : 2) : 2; for (let i = 0; i < w; i++) pesati.push(t); });
+    const tipo = tipoForzato && CHIAMATE[tipoForzato] ? tipoForzato : pick(pesati);
+    this.s.recentCalls = [...recenti, tipo].slice(-6);
+
     const df = DIFFICOLTA[this.s.diff] || DIFFICOLTA.normale;
+    const incubo = this.s.diff === 'incubo';
     const def = CHIAMATE[tipo];
     const sc = SCENARI[this.s.storia];
-    const data = {};
+    const data = { v: 1 };
     if (tipo === 'parola') { data.altro = pick(altri).id; data.parola = pick(sc.parole); }
-    if (tipo === 'memoria') { data.numero = String(rint(1000, 9999)); }
+    if (tipo === 'riscatto') {
+      const simboli = shuffle(SIMBOLI_FRAMMENTI.concat(['✕', '◎'])).slice(0, 4);
+      const aiuti = shuffle(altri.map((p) => p.id));
+      data.pezzi = simboli.map((sym, i) => ({ sym, cifra: rint(0, 9), a: aiuti[i % aiuti.length] }));
+      data.ordine = shuffle(simboli);
+      data.codice = data.ordine.map((sym) => data.pezzi.find((x) => x.sym === sym).cifra).join('');
+    }
+    if (tipo === 'descrivi') { data.altro = pick(altri).id; this.nuovoSimbolo(data); }
+    if (tipo === 'appello') { data.codice = String(rint(100, 999)); data.fatto = []; }
+    if (tipo === 'memoria') data.numero = String(rint(incubo ? 10000 : 1000, incubo ? 99999 : 9999));
     if (tipo === 'premi' || tipo === 'giu') data.tenere = def.tenere;
+    if (tipo === 'sequenza') data.seq = Array.from({ length: incubo ? 6 : 5 }, () => rint(0, 3));
+    if (tipo === 'lampi') this.nuoviLampi(data);
+    if (tipo === 'simbolo') { const set = shuffle(sc.glifi.concat(SIMBOLI_FRAMMENTI)); data.bersaglio = set[0]; data.altri = set.slice(1, 6); data.colpi = def.colpi; }
+    if (tipo === 'conto') this.nuovoConto(data);
+    if (tipo === 'intruso') data.coppie = shuffle(INTRUSI).slice(0, def.round);
+    if (tipo === 'stop') data.colpi = def.colpi;
+
     this.s.call = {
       id: Math.random().toString(36).slice(2, 8),
       tipo, target: target.id, phase: 'ringing',
       ringUntil: this.now() + 10000,
       durataMs: Math.round(def.durata * (tipo === 'memoria' ? 1 : df.durata) * 1000),
-      deadline: 0, data, errori: 0,
+      deadline: 0, data, errori: 0, ultimoErrore: 0,
     };
     this.s.lastCalled = target.id;
     this.dirty = true;
+  }
+
+  nuovoSimbolo(data) {
+    data.opzioni = shuffle(SIMBOLI_DESCRIVI).slice(0, 8);
+    data.simbolo = pick(data.opzioni);
+    data.v = (data.v || 0) + 1;
+  }
+
+  nuoviLampi(data) {
+    const n = rint(9, 13);
+    const rossi = rint(4, Math.min(8, n - 2));
+    data.lampi = shuffle([...Array(rossi).fill('r'), ...Array(n - rossi).fill('w')]).join('');
+    data.risposta = String(rossi);
+    data.v = (data.v || 0) + 1;
+  }
+
+  nuovoConto(data) {
+    let x = rint(3, 15);
+    const passi = [`Parti da ${x}`];
+    const nOps = this.s.diff === 'facile' ? 3 : 4;
+    for (let i = 0; i < nOps; i++) {
+      const op = pick(x > 30 ? ['-', '-', '+'] : x < 6 ? ['+', '×'] : ['+', '-', '×']);
+      if (op === '+') { const k = rint(2, 12); x += k; passi.push(`aggiungi ${k}`); }
+      else if (op === '-') { const k = rint(2, Math.min(12, x - 1)); x -= k; passi.push(`togli ${k}`); }
+      else { const k = rint(2, 3); x *= k; passi.push(`moltiplica per ${k}`); }
+    }
+    data.passi = passi;
+    data.risposta = String(x);
+    data.v = (data.v || 0) + 1;
   }
 
   attivaChiamata() {
@@ -352,33 +566,70 @@ export class HostGame {
     this.scheduleNextCall();
   }
 
+  // Sbaglio durante una chiamata: costa secondi a tutta la squadra.
+  erroreChiamata(chi, nota) {
+    const c = this.s.call;
+    const sec = CHIAMATE[c.tipo].errore || 0;
+    c.errori++;
+    c.ultimoErrore = this.now();
+    if (sec) {
+      this.s.endsAt -= sec * 1000;
+      this.pushFeed(`${chi ? chi.name : 'Qualcuno'} ha sbagliato${nota ? ' ' + nota : ''} (-${sec}s)`);
+      this.pushEvent('penalita', { sec, pid: chi ? chi.id : null });
+    }
+    this.dirty = true;
+  }
+
+  // Esiti controllati dal telefono di chi è in chiamata (tieni premuto, sequenze, riflessi…)
   onCallResult(p, m) {
     const c = this.s.call;
     if (!p || !c || c.id !== m.id || c.target !== p.id || c.phase !== 'active') return;
-    if (!['premi', 'giu', 'agita'].includes(c.tipo)) return;
+    if (!CHIAMATE[c.tipo].solo || c.tipo === 'memoria' || c.tipo === 'lampi' || c.tipo === 'conto') return;
     if (m.ok) this.chiamataSuperata();
-    else this.morte(p.id, 'ha disobbedito al Chiamante');
+  }
+
+  onCallMiss(p, m) {
+    const c = this.s.call;
+    if (!p || !c || c.id !== m.id || c.target !== p.id || c.phase !== 'active') return;
+    if (this.now() - c.ultimoErrore < 900) return; // niente raffiche
+    this.erroreChiamata(p, 'durante la chiamata');
   }
 
   onCallText(p, m) {
     const c = this.s.call;
     if (!p || !c || c.id !== m.id || c.target !== p.id || c.phase !== 'active') return;
+    const d = c.data;
+    const val = norm(m.value);
     if (c.tipo === 'parola') {
-      if (norm(m.value) === norm(c.data.parola)) this.chiamataSuperata();
-      else { c.errori++; this.dirty = true; }
+      if (val === norm(d.parola)) this.chiamataSuperata(); else this.erroreChiamata(p, 'la parola');
     } else if (c.tipo === 'memoria') {
       if (this.now() < c.answerAt) return;
-      if (norm(m.value) === c.data.numero) this.chiamataSuperata();
-      else { c.errori++; this.dirty = true; if (c.errori >= 2) this.morte(p.id, 'ha dimenticato il numero'); }
+      if (val === d.numero) this.chiamataSuperata(); else this.erroreChiamata(p, 'il numero');
+    } else if (c.tipo === 'riscatto') {
+      if (val === d.codice) this.chiamataSuperata(); else this.erroreChiamata(p, 'il codice del riscatto');
+    } else if (c.tipo === 'lampi') {
+      if (val === d.risposta) this.chiamataSuperata(); else { this.erroreChiamata(p, 'a contare i lampi'); this.nuoviLampi(d); }
+    } else if (c.tipo === 'conto') {
+      if (val === d.risposta) this.chiamataSuperata(); else { this.erroreChiamata(p, 'il conto'); this.nuovoConto(d); }
     }
   }
 
-  onSacrifice(p, m) {
+  // Azioni degli altri giocatori durante la chiamata di qualcuno.
+  onCallHelp(p, m) {
     const c = this.s.call;
-    if (!p || !p.alive || !c || c.id !== m.id || c.tipo !== 'sacrificio' || c.phase !== 'active' || c.target === p.id) return;
-    this.s.endsAt -= PENALITA.sacrificio * 1000;
-    this.pushFeed(`${p.name} ha ceduto 2 minuti al Chiamante.`);
-    this.chiamataSuperata();
+    if (!p || !p.alive || !c || c.id !== m.id || c.phase !== 'active' || c.target === p.id) return;
+    const d = c.data;
+    if (c.tipo === 'descrivi' && d.altro === p.id) {
+      if (m.value === d.simbolo) this.chiamataSuperata();
+      else { this.erroreChiamata(p, 'simbolo'); this.nuovoSimbolo(d); }
+    } else if (c.tipo === 'appello' && !d.fatto.includes(p.id)) {
+      if (norm(m.value) === d.codice) {
+        d.fatto.push(p.id);
+        this.dirty = true;
+        const daFare = this.s.players.filter((q) => q.alive && q.connected && q.id !== c.target);
+        if (daFare.every((q) => d.fatto.includes(q.id))) this.chiamataSuperata();
+      } else this.erroreChiamata(p, 'il codice dell\'appello');
+    }
   }
 
   // ----- Complice -----
@@ -451,7 +702,7 @@ export class HostGame {
       if (c) {
         if (c.phase === 'ringing' && now >= c.ringUntil) this.attivaChiamata();
         else if (c.phase === 'active' && now >= c.deadline + 1500) {
-          this.morte(c.target, c.tipo === 'sacrificio' ? 'non è riuscito a convincere nessuno' : 'non ha fatto in tempo');
+          this.morte(c.target, 'non ha fatto in tempo');
         }
       } else if (now >= this.s.nextCallAt) {
         this.creaChiamata();
@@ -502,38 +753,63 @@ export class HostGame {
     // pezzi di enigma posseduti da questo giocatore
     v.pezzi = [];
     s.puzzles.forEach((pz, i) => {
-      const lab = sc.pezzi[pz.tipo];
+      const lab = sc.pezzi[pz.tipo] || PEZZI_COMUNI[pz.tipo];
       const base = { p: i, tipo: pz.tipo, risolto: pz.risolto, simbolo: pz.simbolo };
-      if (pz.ruoli.indizio === pid) {
-        v.pezzi.push({ ...base, ruolo: 'indizio', titolo: lab.indizio, dati: safeGlitch(pz.indizio, glitch, disturbato), rispondi: pz.tipo === 'fili' });
+      if (pz.ruoli.indizio === pid && this.trovato(pid, i + ':indizio')) {
+        v.pezzi.push({ ...base, ruolo: 'indizio', titolo: lab.indizio, dati: safeGlitch(pz.indizio, glitch, disturbato), rispondi: pz.tipo === 'fili' || pz.tipo === 'interruttori' });
       }
-      if (pz.ruoli.chiave === pid) v.pezzi.push({ ...base, ruolo: 'chiave', titolo: lab.chiave, dati: safeGlitch(pz.chiave, glitch, disturbato) });
-      if (pz.input && pz.ruoli.input === pid) v.pezzi.push({ ...base, ruolo: 'input', titolo: lab.input, dati: pz.input, rispondi: true });
+      if (pz.ruoli.chiave === pid && this.trovato(pid, i + ':chiave')) v.pezzi.push({ ...base, ruolo: 'chiave', titolo: lab.chiave, dati: safeGlitch(pz.chiave, glitch, disturbato) });
+      if (pz.input && pz.ruoli.input === pid && this.trovato(pid, i + ':input')) v.pezzi.push({ ...base, ruolo: 'input', titolo: lab.input, dati: pz.input, rispondi: true });
     });
     v.frammenti = s.puzzles.filter((pz) => pz.risolto).map((pz) => ({ simbolo: pz.simbolo, cifra: pz.cifra }));
     v.tuttiRisolti = s.puzzles.every((pz) => pz.risolto);
-    if (s.custodeOrdine === pid) v.ordine = s.ordine.map((i) => s.puzzles[i].simbolo);
+    if (s.custodeOrdine === pid && this.trovato(pid, 'ordine')) v.ordine = s.ordine.map((i) => s.puzzles[i].simbolo);
+    if (s.stanza3d && s.nascosti[pid]) {
+      const tot = Object.keys(s.nascosti[pid]).length;
+      v.stanza = { aperti: s.aperti[pid], daTrovare: tot - s.trovati[pid].length, totale: tot };
+    }
 
     // chiamata
     const c = s.call;
     if (c) {
+      const d = c.data;
+      const tp = this.player(c.target);
+      const nomeDi = (id) => { const q = this.player(id); return q ? q.name : '?'; };
       if (c.target === pid) {
-        const altro = c.data.altro ? this.player(c.data.altro) : null;
         v.call = {
-          id: c.id, tipo: c.tipo, phase: c.phase, errori: c.errori,
+          id: c.id, tipo: c.tipo, phase: c.phase, errori: c.errori, v: d.v,
           timeLeft: c.phase === 'active' ? Math.max(0, c.deadline - now) : Math.max(0, c.ringUntil - now),
-          altro: altro ? altro.name : null,
-          tenere: c.data.tenere || null,
+          altro: d.altro ? nomeDi(d.altro) : null,
+          tenere: d.tenere || null,
         };
-        if (c.tipo === 'memoria' && c.phase === 'active') {
-          v.call.answerIn = Math.max(0, c.answerAt - now);
-          v.call.numero = c.data.numero; // serve al telefono per pronunciarlo; non viene mai mostrato a schermo dopo l'ascolto
+        if (c.phase === 'active') {
+          if (c.tipo === 'memoria') { v.call.answerIn = Math.max(0, c.answerAt - now); v.call.numero = d.numero; }
+          if (c.tipo === 'riscatto') v.call.ordine = d.ordine;
+          if (c.tipo === 'descrivi') v.call.simbolo = d.simbolo;
+          if (c.tipo === 'appello') {
+            v.call.codice = d.codice;
+            v.call.appello = s.players.filter((q) => q.alive && q.connected && q.id !== c.target).map((q) => ({ nome: q.name, ok: d.fatto.includes(q.id) }));
+          }
+          if (c.tipo === 'sequenza') v.call.seq = d.seq;
+          if (c.tipo === 'lampi') v.call.lampi = d.lampi;
+          if (c.tipo === 'simbolo') { v.call.bersaglio = d.bersaglio; v.call.altri = d.altri; v.call.colpi = d.colpi; }
+          if (c.tipo === 'conto') v.call.passi = d.passi;
+          if (c.tipo === 'intruso') v.call.coppie = d.coppie;
+          if (c.tipo === 'stop') v.call.colpi = d.colpi;
         }
       } else {
-        const tp = this.player(c.target);
-        v.callAltrui = { nome: tp ? tp.name : '?', phase: c.phase };
-        if (c.tipo === 'parola' && c.data.altro === pid && c.phase === 'active') v.parolaMostrata = { parola: c.data.parola, per: tp.name };
-        if (c.tipo === 'sacrificio' && c.phase === 'active' && me.alive) v.sacrificio = { id: c.id, per: tp.name };
+        v.callAltrui = { nome: tp ? tp.name : '?', phase: c.phase, tipo: c.tipo };
+        if (c.phase === 'active' && me.alive) {
+          const def = CHIAMATE[c.tipo];
+          const testo = (def.altri || '').replace(/\{nome\}/g, tp ? tp.name : '?').replace(/\{altro\}/g, d.altro ? nomeDi(d.altro) : '');
+          if (c.tipo === 'parola' && d.altro === pid) v.aiuto = { id: c.id, tipo: 'parola', testo, parola: d.parola, per: tp.name };
+          if (c.tipo === 'riscatto') {
+            const miei = d.pezzi.filter((x) => x.a === pid).map((x) => ({ sym: x.sym, cifra: x.cifra }));
+            v.aiuto = { id: c.id, tipo: 'riscatto', testo, per: tp.name, miei };
+          }
+          if (c.tipo === 'descrivi' && d.altro === pid) v.aiuto = { id: c.id, tipo: 'descrivi', testo, per: tp.name, opzioni: d.opzioni, v: d.v };
+          if (c.tipo === 'appello') v.aiuto = { id: c.id, tipo: 'appello', testo, per: tp.name, fatto: d.fatto.includes(pid) };
+        }
       }
     }
 

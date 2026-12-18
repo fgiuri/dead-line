@@ -2,7 +2,7 @@
 
 import { HostGame } from './host.js';
 import { openHost, openClient, isLocale } from './net.js';
-import { SCENARI, DIFFICOLTA, CHIAMATE, MIN_GIOCATORI, MIN_GIOCATORI_COMPLICE } from './data.js';
+import { SCENARI, DIFFICOLTA, CHIAMATE, MIN_GIOCATORI, MIN_GIOCATORI_COMPLICE, SPIEGA } from './data.js';
 import * as A from './audio.js';
 
 const $ = (s) => document.querySelector(s);
@@ -39,6 +39,8 @@ const app = {
   call: null,       // stato locale della chiamata in corso
   wakeLock: null,
 };
+
+if (isLocale()) window.__dl = app; // (anche app.esplora è raggiungibile da qui) // solo per le prove in locale
 
 // ---------------- Schermate ----------------
 // Cambia schermata. Torna in cima solo quando la schermata cambia davvero,
@@ -193,7 +195,7 @@ function onView(v) {
   else if (v.phase === 'voto') renderVote(v);
   else if (v.phase === 'ended') renderResult(v, prev);
 
-  if (v.phase !== 'playing') { chiudiChiamata(true); overlay('intro', false); overlay('ruolo', false); A.zitto(); }
+  if (v.phase !== 'playing') { chiudiChiamata(true); chiudiEsplora(); overlay('intro', false); overlay('ruolo', false); A.zitto(); }
   if (v.phase !== 'playing' && app.ambient) { A.setAmbient(false); }
 }
 
@@ -202,6 +204,12 @@ function onEvent(e, v) {
   if (e.type === 'frammento') { A.sfx('ok'); toast(`Frammento trovato: ${e.simbolo}`); }
   else if (e.type === 'errore') { A.sfx('errore'); const scr = document.querySelector('.screen.active'); if (scr) { scr.classList.add('glitch'); setTimeout(() => scr.classList.remove('glitch'), 500); } }
   else if (e.type === 'salvo' && e.pid === me) { toast('Sei sopravvissuto. Per ora.'); }
+  else if (e.type === 'penalita') {
+    A.sfx('errore');
+    toast(`−${e.sec} secondi${e.pid === me ? ': hai sbagliato' : ''}`);
+    const scr = document.querySelector('.screen.active'); if (scr) { scr.classList.add('glitch'); setTimeout(() => scr.classList.remove('glitch'), 500); }
+    const t = $('#hud-timer'); t.classList.remove('meno'); void t.offsetWidth; t.classList.add('meno');
+  }
   else if (e.type === 'quasi') { spavento(true); toast('Seconda possibilità usata. Non ce ne saranno altre.', 4000); }
 }
 
@@ -242,7 +250,8 @@ function renderLobby(v) {
         <div class="set-row"><label>Storia</label><span class="ro">${esc(SCENARI[st.storia].nome)}</span></div>
         <div class="set-row"><label>Difficoltà</label><span class="ro">${esc(DIFFICOLTA[st.diff].nome)}</span></div>
         <div class="set-row"><label>Seconda possibilità</label><span class="ro">${st.seconda ? 'Sì' : 'No'}</span></div>
-        <div class="set-row"><label>Modalità Complice</label><span class="ro">${st.complice && complOk ? 'Sì' : 'No'}</span></div>`;
+        <div class="set-row"><label>Modalità Complice</label><span class="ro">${st.complice && complOk ? 'Sì' : 'No'}</span></div>
+        <div class="set-row"><label>Stanza 3D</label><span class="ro">${st.stanza3d !== false ? 'Sì' : 'No'}</span></div>`;
     }
     return `<h2>Impostazioni</h2>
       <div class="set-row"><label>Storia<small>${esc(SCENARI[st.storia].breve)}</small></label>
@@ -252,7 +261,9 @@ function renderLobby(v) {
       <div class="set-row"><label>Seconda possibilità<small>La prima morte si annulla, ma costa 3 minuti</small></label>
         <label class="toggle"><input type="checkbox" data-set="seconda" ${st.seconda ? 'checked' : ''}><span></span></label></div>
       <div class="set-row"><label>Modalità Complice<small>${complOk ? 'Uno di voi lavora per il Chiamante' : `Disponibile da ${MIN_GIOCATORI_COMPLICE} giocatori`}</small></label>
-        <label class="toggle"><input type="checkbox" data-set="complice" ${st.complice && complOk ? 'checked' : ''} ${complOk ? '' : 'disabled'}><span></span></label></div>`;
+        <label class="toggle"><input type="checkbox" data-set="complice" ${st.complice && complOk ? 'checked' : ''} ${complOk ? '' : 'disabled'}><span></span></label></div>
+      <div class="set-row"><label>Stanza 3D<small>Gli indizi sono nascosti in una stanza da esplorare, e c'è la chiamata al buio con la torcia</small></label>
+        <label class="toggle"><input type="checkbox" data-set="stanza3d" ${st.stanza3d !== false ? 'checked' : ''}><span></span></label></div>`;
   });
   $('#lobby-settings').querySelectorAll('[data-set]').forEach((el) => {
     el.onchange = () => app.send({ t: 'settings', settings: { [el.dataset.set]: el.type === 'checkbox' ? el.checked : el.value } });
@@ -277,23 +288,35 @@ function renderGame(v, prev) {
   $('#hud-scenario').textContent = v.scenario.nome + (v.me.alive ? '' : ' — sei morto');
   $('#btn-ruolo').style.display = v.complice ? '' : 'none';
 
-  // banner: parola da leggere, sacrificio, chiamate altrui, disturbo
+  // banner: aiuto richiesto dalla chiamata di un altro, chiamate altrui, disturbo
   const banners = {
-    parola: v.parolaMostrata || null,
-    sacrificio: v.sacrificio || null,
+    aiuto: v.aiuto || null,
     altrui: v.callAltrui ? v.callAltrui.nome : null,
     disturbo: !!v.disturbato,
-    seconda: v.seconda,
   };
-  patch('banners', $('#banners'), banners, (b) => `
-    ${b.parola ? `<div class="banner red word">Il Chiamante ha lasciato una parola sul tuo telefono.<br>Dilla a <b>${esc(b.parola.per)}</b>:<div class="w">${esc(b.parola.parola)}</div></div>` : ''}
-    ${b.sacrificio ? `<div class="banner red">Il Chiamante vuole 2 minuti per lasciare in vita <b>${esc(b.sacrificio.per)}</b>.<button class="btn primary" data-sacrifica="${b.sacrificio.id}">Cedi 2 minuti</button></div>` : ''}
-    ${b.altrui && !b.parola && !b.sacrificio ? `<div class="banner">☎ Il telefono di <b>${esc(b.altrui)}</b> sta squillando…</div>` : ''}
+  const nuovoBanner = patch('banners', $('#banners'), banners, (b) => `
+    ${b.aiuto ? renderAiuto(b.aiuto) : ''}
+    ${b.altrui && !b.aiuto ? `<div class="banner">☎ Il telefono di <b>${esc(b.altrui)}</b> sta squillando…</div>` : ''}
     ${b.disturbo ? '<div class="banner red">▓▒░ Interferenza sulla linea. I tuoi indizi sono illeggibili. ░▒▓</div>' : ''}
   `);
-  $('#banners').querySelectorAll('[data-sacrifica]').forEach((b) => { b.onclick = () => app.send({ t: 'sacrifice', id: b.dataset.sacrifica }); });
+  if (nuovoBanner) bindAiuto();
+  if (nuovoBanner && banners.aiuto && (!prev || !prev.aiuto || prev.aiuto.id !== banners.aiuto.id)) {
+    A.sfx('errore'); if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
-  patch('pezzi', $('#pezzi'), { pezzi: v.pezzi, ordine: v.ordine || null, alive: v.me.alive }, renderPezzi);
+  // stanza 3D: pulsante "Esplora" e avvisi quando trovi qualcosa
+  const st3 = v.stanza || null;
+  patch('esplora-btn', $('#esplora-area'), st3 ? { n: st3.daTrovare, tot: st3.totale } : null, (d) => d ? `
+    <button class="btn esplora ${d.n ? 'primary' : ''}" id="btn-esplora">🔦 Esplora la stanza</button>
+    <p class="hint">${d.n ? `Indizi ancora nascosti: <b>${d.n}</b> su ${d.tot}. Apri cassetti, armadi, scatole…` : 'Hai trovato tutti i tuoi indizi.'}</p>` : '');
+  const be = $('#btn-esplora'); if (be) be.onclick = apriEsplora;
+  if (st3 && prev && prev.stanza && prev.gameId === v.gameId && st3.daTrovare < prev.stanza.daTrovare) {
+    const n = prev.stanza.daTrovare - st3.daTrovare;
+    A.sfx('ok'); if (navigator.vibrate) navigator.vibrate(60);
+    toast(n > 1 ? `Hai trovato ${n} indizi!` : `Hai trovato un indizio!${st3.daTrovare ? ` Ne mancano ${st3.daTrovare}.` : ' Erano tutti.'}`, 3000);
+  }
+  patch('pezzi', $('#pezzi'), { pezzi: v.pezzi, ordine: v.ordine || null, alive: v.me.alive, nascosti: st3 ? st3.daTrovare : 0 }, renderPezzi);
   bindPezzi();
 
   patch('frammenti', $('#frammenti'), v.frammenti, (fr) => {
@@ -319,6 +342,7 @@ function renderGame(v, prev) {
     <span class="tagp">${p.alive ? '' : '💀'}${p.connected ? '' : ' ⚠'}${p.isHost ? ' 👑' : ''}</span></li>`).join(''));
   patch('feed', $('#feed'), v.feed, (f) => f.slice().reverse().map((t) => `<li>${esc(t)}</li>`).join(''));
 
+  if (app.esplora) aggiornaInfoEsplora();
   gestisciChiamata(v);
   if ($('#ruolo').classList.contains('show')) renderRuolo();
 }
@@ -338,15 +362,45 @@ function aggiornaTimer() {
 }
 setInterval(aggiornaTimer, 200);
 
-const COLORI_CSS = { rosso: '#d42020', blu: '#2f6fe0', giallo: '#f2c91c', bianco: '#f2f2f2', nero: '#151515' };
+function renderAiuto(a) {
+  let corpo = '';
+  if (a.tipo === 'parola') corpo = `Dilla ad alta voce a <b>${esc(a.per)}</b>:<div class="w">${esc(a.parola)}</div>`;
+  if (a.tipo === 'riscatto') {
+    corpo = a.miei.length
+      ? `Le tue cifre del riscatto. Dille a <b>${esc(a.per)}</b> insieme al simbolo:<div class="riscatto">${a.miei.map((x) => `<span><i>${esc(x.sym)}</i><b>${esc(x.cifra)}</b></span>`).join('')}</div>`
+      : `Questa volta non hai cifre: aiuta <b>${esc(a.per)}</b> a mettere in ordine quelle degli altri.`;
+  }
+  if (a.tipo === 'descrivi') {
+    corpo = `<b>${esc(a.per)}</b> ti descrive un simbolo. Ascolta e tocca quello giusto (se sbagli perdete 20 secondi):
+      <div class="scelte">${a.opzioni.map((o) => `<button class="scelta" data-aiuto="${a.id}" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  }
+  if (a.tipo === 'appello') {
+    corpo = a.fatto ? '<b>Fatto.</b> Aspetta che lo scrivano anche gli altri.'
+      : `Scrivi il codice che ti detta <b>${esc(a.per)}</b>:<div class="answer"><input id="in-aiuto" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="···"><button class="btn primary" data-aiuto="${a.id}" data-input="1">Invia</button></div>`;
+  }
+  return `<div class="banner red aiuto"><div class="aiuto-tit">☎ ${esc(a.per)} è al telefono col Chiamante</div><p>${a.testo ? esc(a.testo) : ''}</p>${corpo}</div>`;
+}
 
-function renderPezzi({ pezzi, ordine, alive }) {
+function bindAiuto() {
+  $('#banners').querySelectorAll('[data-aiuto]').forEach((b) => {
+    b.onclick = () => {
+      let val = b.dataset.val;
+      if (b.dataset.input) { const inp = $('#in-aiuto'); val = inp.value; if (!val.trim()) return; inp.value = ''; }
+      app.send({ t: 'callHelp', id: b.dataset.aiuto, value: val });
+    };
+  });
+}
+
+const COLORI_CSS = { rosso: '#d42020', blu: '#2f6fe0', giallo: '#f2c91c', bianco: '#f2f2f2', nero: '#151515', verde: '#22b35a', viola: '#9b4dff' };
+
+function renderPezzi({ pezzi, ordine, alive, nascosti }) {
   let html = '';
   if (ordine) {
     html += `<div class="card" style="border-left-color:#fff"><div class="kind">Solo tu lo sai</div>
       <div class="tit">L'ordine dei frammenti nel codice d'uscita</div><div class="ordine">${ordine.map(esc).join(' ')}</div></div>`;
   }
-  if (!pezzi.length && !ordine) html += '<p class="empty">Non hai indizi: ascolta, ragiona e aiuta gli altri.</p>';
+  if (nascosti) html += `<p class="empty">${pezzi.length || ordine ? 'Altri indizi' : 'I tuoi indizi'} sono nascosti nella stanza: premi <b>🔦 Esplora la stanza</b> per cercarli.</p>`;
+  else if (!pezzi.length && !ordine) html += '<p class="empty">Non hai indizi: ascolta, ragiona e aiuta gli altri.</p>';
   pezzi.forEach((pz) => {
     const kind = { indizio: 'Indizio', chiave: 'Chiave', input: 'Serratura' }[pz.ruolo];
     let body = '';
@@ -371,14 +425,40 @@ function renderPezzi({ pezzi, ordine, alive }) {
       body = `<div class="task-big">Sposta ogni lettera <b>indietro</b> di <b>${esc(d.k)}</b></div>
         <div class="alpha">ABCDEFGHIJKLMNOPQRSTUVWXYZ</div><p class="task-msg">Esempio: con 2, la D diventa B.</p>`;
     }
+    if (pz.tipo === 'interruttori' && pz.ruolo === 'indizio') {
+      body = `<div class="switches">${d.lettere.map((l) => `<button class="sw" data-sw="${esc(l)}" data-p="${pz.p}" ${pz.risolto || !alive ? 'disabled' : ''}><span class="lev"></span>${esc(l)}</button>`).join('')}</div>
+        ${!pz.risolto && alive ? `<button class="btn" data-conferma="${pz.p}">Conferma gli interruttori</button>` : ''}`;
+    }
+    if (pz.tipo === 'interruttori' && pz.ruolo === 'chiave') body = `<p class="task-big" style="font-size:18px">${esc(d.regola)}</p>`;
+    if (pz.tipo === 'colori' && pz.ruolo === 'indizio') {
+      body = `<div class="lamps">${d.lampade.map((c, i) => `<div class="lamp"><span style="background:${COLORI_CSS[c] || '#555'}"></span><small>${i + 1}ª · ${esc(c)}</small></div>`).join('')}</div>`;
+    }
+    if (pz.tipo === 'colori' && pz.ruolo === 'chiave') {
+      body = `<table class="grid4 small-t"><tr><th></th>${d.tabella[0].map(([c]) => `<th>${esc(c)}</th>`).join('')}</tr>
+        ${d.tabella.map((r, i) => `<tr><th>${i + 1}ª</th>${r.map(([, n]) => `<td>${esc(n)}</td>`).join('')}</tr>`).join('')}</table>`;
+    }
+    if (pz.tipo === 'lettere' && pz.ruolo === 'indizio') {
+      body = `<table class="grid4 letters"><tr><th></th>${[1, 2, 3, 4, 5].map((c) => `<th>${c}</th>`).join('')}</tr>
+        ${d.griglia.map((r, i) => `<tr><th>${'ABCDE'[i]}</th>${r.map((w) => `<td>${esc(w)}</td>`).join('')}</tr>`).join('')}</table>`;
+    }
+    if (pz.tipo === 'lettere' && pz.ruolo === 'chiave') body = `<div class="cipher">${d.coordinate.map(esc).join('  ')}</div><p class="task-msg">Lettera = riga, numero = colonna.</p>`;
+    if (pz.tipo === 'anagramma' && pz.ruolo === 'indizio') body = `<div class="cipher">${d.lettere.map(esc).join(' ')}</div>`;
+    if (pz.tipo === 'anagramma' && pz.ruolo === 'chiave') body = `<p class="task-big" style="font-size:18px">${esc(d.testo)}</p>`;
+    if (pz.tipo === 'bilancia' && pz.ruolo === 'indizio') {
+      body = `<div class="equazioni">${d.equazioni.map((e) => `<div>${esc(e)}</div>`).join('')}</div><p class="task-msg">Quanto vale <b>${esc(d.cerca)}</b>?</p>`;
+    }
+    if (pz.tipo === 'bilancia' && pz.ruolo === 'chiave') body = `<div class="task-big">${esc(d.testo)}</div>`;
+    if (pz.tipo === 'orologi' && pz.ruolo === 'indizio') body = `<div class="lamps">${d.orari.map((o) => `<div class="clock">🕰<b>${esc(o)}</b></div>`).join('')}</div>`;
+    if (pz.tipo === 'orologi' && pz.ruolo === 'chiave') body = `<p class="task-big" style="font-size:18px">${esc(d.regola)}</p>`;
     if (pz.ruolo === 'input') {
-      const num = d.formato === 'cifre';
-      body = `<p class="task-msg">${num ? 'Servono 3 cifre. Chi ha i simboli e chi ha la legenda deve aiutarti.' : 'Serve una parola. Qualcuno ha gli indizi per trovarla.'}</p>
-        ${!pz.risolto && alive ? `<div class="answer"><input data-in="${pz.p}" ${num ? 'inputmode="numeric" maxlength="3"' : 'maxlength="14" autocapitalize="characters"'} autocomplete="off" placeholder="${num ? '···' : 'PAROLA'}">
+      const num = d.formato === 'cifre' || d.formato === 'numero';
+      body = `${!pz.risolto && alive ? `<div class="answer"><input data-in="${pz.p}" ${num ? 'inputmode="numeric" maxlength="3"' : 'maxlength="14" autocapitalize="characters"'} autocomplete="off" placeholder="${num ? '···' : 'PAROLA'}">
         <button class="btn primary" data-invia="${pz.p}">Prova</button></div>` : ''}`;
     }
+    const spiega = (SPIEGA[pz.tipo] || {})[pz.ruolo];
     html += `<div class="card ${pz.risolto ? 'risolto' : ''}"><div class="kind">${kind} ${pz.risolto ? '· risolto ✓' : ''}</div>
-      <div class="tit">${esc(pz.titolo)}</div>${body}</div>`;
+      <div class="tit">${esc(pz.titolo)}</div>${spiega && !pz.risolto ? `<p class="spiega">👉 ${spiega}</p>` : ''}${body}
+      ${!pz.risolto && (pz.ruolo === 'input' || pz.rispondi) ? '<p class="hint">Risposta sbagliata: −30 secondi a tutti.</p>' : ''}</div>`;
   });
   return html;
 }
@@ -398,6 +478,13 @@ function bindPezzi() {
       root.querySelectorAll(`[data-wire][data-p="${w.dataset.p}"]`).forEach((x) => x.classList.toggle('sel', x === w));
       const btn = root.querySelector(`[data-taglia="${w.dataset.p}"]`);
       if (btn) { btn.disabled = false; btn.textContent = `Taglia il filo ${w.dataset.wire}`; btn.dataset.wire = w.dataset.wire; }
+    };
+  });
+  root.querySelectorAll('[data-sw]').forEach((b) => { b.onclick = () => b.classList.toggle('on'); });
+  root.querySelectorAll('[data-conferma]').forEach((b) => {
+    b.onclick = () => {
+      const accese = [...root.querySelectorAll(`[data-sw][data-p="${b.dataset.conferma}"].on`)].map((x) => x.dataset.sw).sort().join('');
+      app.send({ t: 'answer', p: +b.dataset.conferma, value: accese || '-' });
     };
   });
   root.querySelectorAll('[data-taglia]').forEach((b) => {
@@ -421,6 +508,60 @@ async function attivaWakeLock() {
   try { if ('wakeLock' in navigator) app.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) { /* non supportato */ }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && app.view && app.view.phase === 'playing') attivaWakeLock(); });
+
+// ---------------- Stanza 3D ----------------
+let stanzaMod = null;
+async function caricaStanza() {
+  if (!stanzaMod) stanzaMod = await import('./stanza.js');
+  return stanzaMod;
+}
+function webglOk() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (_) { return false; }
+}
+
+async function apriEsplora() {
+  const v = app.view;
+  if (!v || !v.stanza || app.esplora) return;
+  if (!webglOk()) { toast('Questo telefono non riesce a mostrare la stanza 3D.'); return; }
+  overlay('esplora', true);
+  $('#esplora-info').textContent = 'Caricamento…';
+  let mod;
+  try { mod = await caricaStanza(); } catch (_) { overlay('esplora', false); toast('Non riesco a caricare la stanza 3D.'); return; }
+  if (!$('#esplora').classList.contains('show')) return;
+  aggiornaInfoEsplora();
+  app.esplora = mod.apriStanza({
+    contenitore: $('#stanza-3d'),
+    storia: v.storia,
+    modo: 'esplora',
+    aperti: v.stanza.aperti,
+    onTocca: (spot) => {
+      if (spot === 'porta') { toast('La porta è chiusa. Serve il codice d\'uscita.'); A.sfx('errore'); return; }
+      const cur = app.view && app.view.stanza;
+      if (!cur) return;
+      if (cur.aperti.includes(spot)) { toast(`Hai già guardato ${mod.NASCONDIGLI[spot]}.`); return; }
+      const prima = cur.daTrovare;
+      A.sfx('tick');
+      app.send({ t: 'cerca', spot });
+      setTimeout(() => {
+        const ora = app.view && app.view.stanza;
+        if (ora && ora.daTrovare === prima) {
+          if (Math.random() < 0.18) { A.sfx('urlo'); toast('…c\'era qualcosa. Ora non c\'è più.'); }
+          else toast(`Niente ${mod.NASCONDIGLI[spot]}.`);
+        }
+      }, 900);
+    },
+  });
+}
+function aggiornaInfoEsplora() {
+  const st = app.view && app.view.stanza;
+  const el = $('#esplora-info');
+  if (el && st) el.innerHTML = st.daTrovare ? `Indizi da trovare: <b>${st.daTrovare}</b>` : 'Hai trovato tutto. Torna agli indizi.';
+}
+function chiudiEsplora() {
+  if (app.esplora) { try { app.esplora.chiudi(); } catch (_) { /* ignora */ } app.esplora = null; }
+  overlay('esplora', false);
+}
+$('#btn-esplora-chiudi').addEventListener('click', chiudiEsplora);
 
 // ---------------- Ruolo e sabotaggi (complice) ----------------
 $('#btn-ruolo').addEventListener('click', () => { renderRuolo(); overlay('ruolo', true); });
@@ -469,7 +610,7 @@ function gestisciChiamata(v) {
   if (!app.call || app.call.id !== c.id) {
     chiudiChiamata(true);
     app.call = { id: c.id, tipo: c.tipo, stage: null, endsAt: 0, data: c, done: false, sensors: [] };
-    overlay('ruolo', false); overlay('intro', false);
+    overlay('ruolo', false); overlay('intro', false); chiudiEsplora();
   }
   const lc = app.call;
   lc.data = c;
@@ -482,13 +623,26 @@ function gestisciChiamata(v) {
     lc.stage = 'active';
     A.stopRing();
     $('#call').className = 'overlay show active';
-    $('#call-title').textContent = CHIAMATE[c.tipo].titolo.replace('{altro}', c.altro || '');
+    const def = CHIAMATE[c.tipo];
+    $('#call-title').textContent = def.titolo.replace('{altro}', c.altro || '');
+    $('#call-help').innerHTML = `<b>Cosa devi fare</b><ol>${(def.passi || []).map((x) => `<li>${x.replace(/\{altro\}/g, esc(c.altro || '')).replace(/\{nome\}/g, esc(v.me.name))}</li>`).join('')}</ol>`;
     A.parla(testoChiamata(c.tipo, v, c));
+    lc.v = c.v;
+    avviaCompito(lc, v);
+  } else if (c.phase === 'active' && lc.v !== c.v) {
+    // il Chiamante ha cambiato la prova dopo un errore (nuovi lampi, nuovo conto, nuovo simbolo)
+    lc.v = c.v;
+    if (lc.cleanup) { lc.cleanup(); lc.cleanup = null; }
+    lc.tick = null;
     avviaCompito(lc, v);
   }
-  if (lc.stage === 'active' && (c.tipo === 'parola' || c.tipo === 'memoria')) {
+  if (lc.stage === 'active') {
     const err = $('#call-err');
-    if (err) err.textContent = c.errori ? (c.tipo === 'parola' ? 'Sbagliato. Riprova, svelto.' : 'Sbagliato. Hai un\'ultima possibilità.') : '';
+    if (err) err.textContent = c.errori ? `Sbagli: ${c.errori}. Ogni errore vi costa tempo.` : '';
+    if (c.tipo === 'appello' && c.appello) {
+      const el = $('#appello-lista');
+      if (el) el.innerHTML = c.appello.map((q) => `<li class="${q.ok ? 'ok' : ''}">${q.ok ? '✓' : '…'} ${esc(q.nome)}</li>`).join('');
+    }
   }
 }
 
@@ -532,52 +686,78 @@ function inviaEsito(lc, ok) {
 
 function ascolta(lc, ev, fn) { window.addEventListener(ev, fn); lc.sensors.push([ev, fn]); }
 
+// Errore in una prova controllata dal telefono: costa secondi a tutti (lo decide l'host).
+function sbaglio(lc, msg) {
+  if (lc.done) return;
+  if (navigator.vibrate) navigator.vibrate([200, 60, 200]);
+  A.sfx('errore');
+  app.send({ t: 'callMiss', id: lc.id });
+  const box = $('#call-task'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+  const e = $('#call-err2'); if (e && msg) e.textContent = msg;
+}
+const rispostaTesto = (lc, sel = '#call-in') => {
+  const inp = $(sel); if (!inp) return;
+  const invia = () => { const val = inp.value; if (val.trim()) { app.send({ t: 'callText', id: lc.id, value: val }); inp.value = ''; } };
+  $('#call-send').onclick = invia;
+  inp.onkeydown = (e) => { if (e.key === 'Enter') invia(); };
+};
+const campo = (num, max, ph, btn = 'Invia') => `<div class="answer"><input id="call-in" ${num ? 'inputmode="numeric"' : 'autocapitalize="characters"'} maxlength="${max}" autocomplete="off" placeholder="${ph}"><button class="btn primary" id="call-send">${btn}</button></div><p id="call-err" class="err"></p>`;
+
 function avviaCompito(lc, v) {
   const task = $('#call-task');
   const c = lc.data;
+  const timers = [];
+  const dopo = (fn, ms) => { const t = setTimeout(() => { if (app.call === lc && !lc.done) fn(); }, ms); timers.push(t); return t; };
+  lc.cleanup = () => timers.forEach(clearTimeout);
 
   if (lc.tipo === 'parola') {
-    task.innerHTML = `<p class="task-msg">Chiedi a <b>${esc(c.altro)}</b> la parola comparsa sul suo telefono.</p>
-      <div class="answer"><input id="call-in" maxlength="14" autocapitalize="characters" autocomplete="off" placeholder="PAROLA"><button class="btn primary" id="call-send">Invia</button></div>
-      <p id="call-err" class="err"></p>`;
-    $('#call-send').onclick = () => { const val = $('#call-in').value; if (val.trim()) { app.send({ t: 'callText', id: lc.id, value: val }); $('#call-in').value = ''; } };
+    task.innerHTML = `<p class="task-msg">Chiedi a <b>${esc(c.altro)}</b> la parola comparsa sul suo telefono.</p>${campo(false, 14, 'PAROLA')}`;
+    rispostaTesto(lc);
   }
 
-  if (lc.tipo === 'sacrificio') {
-    task.innerHTML = `<div class="heart">⌛</div><p class="task-big">Convinci qualcuno a premere <b>«Cedi 2 minuti»</b> sul suo telefono.</p>`;
+  if (lc.tipo === 'riscatto') {
+    task.innerHTML = `<p class="task-msg">Ordine dei simboli:</p><div class="ordine big">${(c.ordine || []).map(esc).join(' ')}</div>
+      <p class="task-msg">Chiedi le cifre agli altri e scrivile in quest'ordine.</p>${campo(true, 4, '····')}`;
+    rispostaTesto(lc);
+  }
+
+  if (lc.tipo === 'descrivi') {
+    task.innerHTML = `<div class="simbolo-big">${esc(c.simbolo || '?')}</div><p class="task-msg">Descrivilo a <b>${esc(c.altro)}</b> senza mostrarglielo e senza dire il nome di una lettera o di un oggetto preciso.</p><p id="call-err" class="err"></p>`;
+  }
+
+  if (lc.tipo === 'appello') {
+    task.innerHTML = `<p class="task-msg">Leggi ad alta voce:</p><div class="simbolo-big num">${esc(c.codice || '')}</div><ul id="appello-lista" class="appello"></ul><p id="call-err" class="err"></p>`;
   }
 
   if (lc.tipo === 'memoria') {
     const mostraNumero = !A.voceDisponibile();
     task.innerHTML = `<div id="mem-area">${mostraNumero ? `<p class="task-big" id="mem-num" style="font-size:48px">${esc(c.numero)}</p>` : '<div class="heart">👂</div><p class="task-msg">Ascolta. Non scriverlo da nessuna parte.</p>'}</div>`;
-    if (mostraNumero) setTimeout(() => { const n = $('#mem-num'); if (n) n.textContent = '····'; }, 4000);
+    if (mostraNumero) dopo(() => { const n = $('#mem-num'); if (n) n.textContent = '·····'; }, 4000);
     lc.tick = () => {
-      const answerAt = app.viewAt + (lc.data.answerIn || 0); // sempre allineato all'host
+      const answerAt = app.viewAt + (lc.data.answerIn || 0);
       if (lc.asked || performance.now() < answerAt) {
-        if (!lc.asked) { const a = $('#mem-area .task-msg'); if (a) a.textContent = `Ti richiamerà tra ${Math.ceil((answerAt - performance.now()) / 1000)} secondi…`; }
+        if (!lc.asked) { const el = $('#mem-area .task-msg'); if (el) el.textContent = `Ti richiederà il numero tra ${Math.ceil((answerAt - performance.now()) / 1000)} secondi…`; }
         return;
       }
       lc.asked = true;
       A.startRing(); setTimeout(() => A.stopRing(), 1500);
       setTimeout(() => A.parla(CHIAMATE.memoria.domanda.replace('{nome}', v.me.name)), 1600);
-      $('#mem-area').innerHTML = `<p class="task-big">Qual era il numero?</p>
-        <div class="answer"><input id="call-in" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····"><button class="btn primary" id="call-send">Rispondi</button></div>
-        <p id="call-err" class="err"></p>`;
-      $('#call-send').onclick = () => { const val = $('#call-in').value; if (val.trim()) { app.send({ t: 'callText', id: lc.id, value: val }); $('#call-in').value = ''; } };
+      $('#mem-area').innerHTML = `<p class="task-big">Qual era il numero?</p>${campo(true, 5, '····', 'Rispondi')}`;
+      rispostaTesto(lc);
     };
   }
 
   if (lc.tipo === 'premi') compitoTieniPremuto(lc, c.tenere, 'Tieni premuto');
 
   if (lc.tipo === 'giu') {
-    task.innerHTML = '<div class="heart" id="giu-ico">📱</div><p class="task-big" id="giu-msg">Gira il telefono a faccia in giù</p><div class="progress"><div id="giu-bar"></div></div><p class="task-msg">Sentirai un suono quando puoi riprenderlo.</p>';
+    task.innerHTML = '<div class="heart" id="giu-ico">📱</div><p class="task-big" id="giu-msg">Gira il telefono a faccia in giù</p><div class="progress"><div id="giu-bar"></div></div><p class="task-msg">Sentirai un suono quando puoi riprenderlo.</p><p id="call-err2" class="err"></p>';
     let sensore = false, giuDa = null;
     const onOr = (e) => {
       if (e.beta === null || e.beta === undefined) return;
       sensore = true;
       const faccia = Math.abs(e.beta) > 140;
       if (faccia && !giuDa) giuDa = performance.now();
-      if (!faccia && giuDa) { giuDa = null; A.sfx('errore'); $('#giu-msg').textContent = 'L\'hai toccato. Ricomincia.'; }
+      if (!faccia && giuDa) { giuDa = null; sbaglio(lc, 'L\'hai sollevato! −10 secondi. Rigiralo.'); $('#giu-msg').textContent = 'Rigiralo a faccia in giù'; }
     };
     ascolta(lc, 'deviceorientation', onOr);
     let ultimoTick = 0;
@@ -588,8 +768,7 @@ function avviaCompito(lc, v) {
       if (giuDa && performance.now() - ultimoTick > 1000) { ultimoTick = performance.now(); A.sfx('tick'); }
       if (fatto >= c.tenere) inviaEsito(lc, true);
     };
-    // nessun sensore (es. computer): alternativa a tocco
-    setTimeout(() => { if (!sensore && app.call === lc && !lc.done) compitoTieniPremuto(lc, c.tenere, 'Sensore non disponibile: tieni premuto'); }, 1500);
+    dopo(() => { if (!sensore) compitoTieniPremuto(lc, c.tenere, 'Sensore non disponibile: tieni premuto'); }, 1500);
   }
 
   if (lc.tipo === 'agita') {
@@ -597,31 +776,184 @@ function avviaCompito(lc, v) {
     task.innerHTML = '<div class="heart" id="cuore">♥</div><div class="progress"><div id="agita-bar"></div></div><p class="task-msg" id="agita-msg">Scuoti forte il telefono!</p>';
     let colpi = 0, ultimo = 0, sensore = false;
     const colpo = () => {
+      if (lc.done) return;
       colpi++;
       const h = $('#cuore'); h.classList.remove('beat'); void h.offsetWidth; h.classList.add('beat');
       A.sfx('battito');
       $('#agita-bar').style.width = Math.min(100, (colpi / OBIETTIVO) * 100) + '%';
       if (colpi >= OBIETTIVO) inviaEsito(lc, true);
     };
-    const onMot = (e) => {
-      const a = e.accelerationIncludingGravity || e.acceleration;
-      if (!a || a.x === null) return;
+    ascolta(lc, 'devicemotion', (e) => {
+      const acc = e.accelerationIncludingGravity || e.acceleration;
+      if (!acc || acc.x === null) return;
       sensore = true;
-      const mag = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+      const mag = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
       if (mag > 19 && performance.now() - ultimo > 140) { ultimo = performance.now(); colpo(); }
+    });
+    dopo(() => { if (sensore) return; $('#agita-msg').textContent = 'Sensore non disponibile: tocca il cuore velocemente!'; $('#cuore').onclick = colpo; }, 1500);
+  }
+
+  if (lc.tipo === 'sequenza') {
+    const seq = c.seq || [];
+    task.innerHTML = `<p class="task-big" id="seq-msg">Guarda…</p><div class="pads">${[0, 1, 2, 3].map((i) => `<button class="pad p${i}" data-pad="${i}" disabled></button>`).join('')}</div><p id="call-err2" class="err"></p>`;
+    const pads = [...task.querySelectorAll('[data-pad]')];
+    let pos = 0;
+    const accendi = (i, ms = 420) => { pads[i].classList.add('on'); A.sfx('tick'); setTimeout(() => pads[i].classList.remove('on'), ms); };
+    const mostra = () => {
+      pos = 0; pads.forEach((x) => { x.disabled = true; });
+      $('#seq-msg').textContent = 'Guarda la sequenza…';
+      seq.forEach((i, k) => dopo(() => accendi(i), 700 + k * 650));
+      dopo(() => { $('#seq-msg').textContent = 'Ora ripetila'; pads.forEach((x) => { x.disabled = false; }); }, 700 + seq.length * 650);
     };
-    ascolta(lc, 'devicemotion', onMot);
-    setTimeout(() => {
-      if (sensore || app.call !== lc || lc.done) return;
-      $('#agita-msg').textContent = 'Sensore non disponibile: tocca il cuore velocemente!';
-      $('#cuore').onclick = colpo;
-    }, 1500);
+    pads.forEach((pd) => {
+      pd.onclick = () => {
+        const i = +pd.dataset.pad;
+        accendi(i, 200);
+        if (i === seq[pos]) { pos++; if (pos >= seq.length) inviaEsito(lc, true); }
+        else { sbaglio(lc, 'Sbagliato! −15 secondi. Guarda di nuovo.'); mostra(); }
+      };
+    });
+    mostra();
+  }
+
+  if (lc.tipo === 'lampi') {
+    const lampi = c.lampi || '';
+    task.innerHTML = `<div id="flash" class="flash"></div><p class="task-big" id="lampi-msg">Conta solo i lampi rossi…</p><div id="lampi-in"></div>`;
+    const fl = $('#flash');
+    let t = 1200;
+    lampi.split('').forEach((col) => {
+      dopo(() => { fl.className = 'flash ' + (col === 'r' ? 'rosso' : 'bianco'); A.sfx('tick'); setTimeout(() => { fl.className = 'flash'; }, 260); }, t);
+      t += 450 + Math.random() * 500;
+    });
+    dopo(() => {
+      $('#lampi-msg').textContent = 'Quanti lampi rossi hai visto?';
+      $('#lampi-in').innerHTML = campo(true, 2, '?');
+      rispostaTesto(lc);
+    }, t + 400);
+  }
+
+  if (lc.tipo === 'simbolo') {
+    const serve = c.colpi || 4;
+    task.innerHTML = `<p class="task-msg">Il simbolo del Chiamante: <b class="sym-target">${esc(c.bersaglio)}</b></p>
+      <div id="sym-show" class="simbolo-big">·</div><div class="progress"><div id="sym-bar"></div></div>
+      <button class="btn primary big" id="sym-ora">ORA</button><p id="call-err2" class="err"></p>`;
+    let presi = 0, attuale = null, giaPreso = false;
+    const giro = () => {
+      const bersaglio = Math.random() < 0.35;
+      attuale = bersaglio ? c.bersaglio : c.altri[Math.floor(Math.random() * c.altri.length)];
+      giaPreso = false;
+      $('#sym-show').textContent = attuale;
+      dopo(giro, 750 + Math.random() * 350);
+    };
+    $('#sym-ora').onclick = () => {
+      if (lc.done || attuale === null) return;
+      if (attuale === c.bersaglio && !giaPreso) {
+        giaPreso = true; presi++; A.sfx('ok');
+        $('#sym-bar').style.width = (presi / serve) * 100 + '%';
+        if (presi >= serve) inviaEsito(lc, true);
+      } else if (attuale !== c.bersaglio) sbaglio(lc, 'Simbolo sbagliato! −10 secondi.');
+    };
+    dopo(giro, 900);
+  }
+
+  if (lc.tipo === 'conto') {
+    task.innerHTML = `<div class="conto">${(c.passi || []).map((p, i) => `<div>${i ? '→ ' : ''}${esc(p)}</div>`).join('')}</div>
+      <p class="task-msg">Fai le operazioni in ordine, una dopo l'altra.</p>${campo(true, 4, '?')}`;
+    rispostaTesto(lc);
+  }
+
+  if (lc.tipo === 'ordine') {
+    const nums = Array.from({ length: 12 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+    task.innerHTML = `<p class="task-msg">Prossimo: <b id="ord-next">1</b></p><div class="numgrid">${nums.map((n) => `<button class="nb" data-n="${n}">${n}</button>`).join('')}</div><p id="call-err2" class="err"></p>`;
+    let prossimo = 1;
+    task.querySelectorAll('[data-n]').forEach((b) => {
+      b.onclick = () => {
+        if (lc.done) return;
+        if (+b.dataset.n === prossimo) {
+          b.classList.add('ok'); b.disabled = true; prossimo++; A.sfx('tick');
+          $('#ord-next').textContent = prossimo;
+          if (prossimo > 12) inviaEsito(lc, true);
+        } else sbaglio(lc, `No! Prima il ${prossimo}. −5 secondi.`);
+      };
+    });
+  }
+
+  if (lc.tipo === 'intruso') {
+    const coppie = c.coppie || [];
+    let round = 0;
+    const disegna = () => {
+      const [uguale, diverso] = coppie[round];
+      const pos = Math.floor(Math.random() * 20);
+      task.innerHTML = `<p class="task-msg">Round <b>${round + 1}</b> di ${coppie.length}: tocca quello diverso</p>
+        <div class="symgrid">${Array.from({ length: 20 }, (_, i) => `<button class="sb" data-i="${i}">${esc(i === pos ? diverso : uguale)}</button>`).join('')}</div><p id="call-err2" class="err"></p>`;
+      task.querySelectorAll('[data-i]').forEach((b) => {
+        b.onclick = () => {
+          if (lc.done) return;
+          if (+b.dataset.i === pos) { A.sfx('ok'); round++; if (round >= coppie.length) inviaEsito(lc, true); else disegna(); }
+          else sbaglio(lc, 'Non è quello! −10 secondi.');
+        };
+      });
+    };
+    if (coppie.length) disegna();
+  }
+
+  if (lc.tipo === 'torcia') {
+    task.innerHTML = '<div id="torcia-box" class="torcia-box"><p class="task-msg">Accendo la torcia…</p></div><p id="call-err2" class="err"></p>';
+    const fallback2D = () => {
+      // senza 3D: dodici riquadri al buio, la bambola è sotto uno di questi
+      const pos = Math.floor(Math.random() * 12);
+      $('#torcia-box').innerHTML = `<p class="task-msg">Tocca i riquadri per illuminarli. Trova la bambola.</p><div class="numgrid">${Array.from({ length: 12 }, (_, i) => `<button class="nb buio" data-t="${i}">?</button>`).join('')}</div>`;
+      task.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { if (lc.done) return; if (+b.dataset.t === pos) { b.textContent = '🪆'; inviaEsito(lc, true); } else { b.textContent = '·'; b.disabled = true; sbaglio(lc, 'Vuoto! −10 secondi.'); } }; });
+    };
+    if (!webglOk()) fallback2D();
+    else {
+      caricaStanza().then((mod) => {
+        if (app.call !== lc || lc.done) return;
+        const box = $('#torcia-box'); box.innerHTML = '';
+        const st = mod.apriStanza({
+          contenitore: box, storia: (app.view && app.view.storia) || 'ospedale', modo: 'torcia',
+          onBersaglio: () => { A.sfx('urlo'); inviaEsito(lc, true); },
+          onTocca: () => sbaglio(lc, 'Non è lì! −10 secondi.'),
+        });
+        lc.stanza = st;
+        const vecchio = lc.cleanup;
+        lc.cleanup = () => { vecchio(); st.chiudi(); };
+      }).catch(fallback2D);
+    }
+  }
+
+  if (lc.tipo === 'stop') {
+    const serve = c.colpi || 3;
+    task.innerHTML = `<div class="meter"><div class="zona" id="zona"></div><div class="ago" id="ago"></div></div>
+      <div class="progress"><div id="stop-bar"></div></div><button class="btn primary big" id="stop-btn">STOP</button><p id="call-err2" class="err"></p>`;
+    let presi = 0, x = 0, dir = 1, vel = 0.6, zonaDa = 0, larga = 16;
+    const nuovaZona = () => { zonaDa = 10 + Math.random() * (80 - larga); const z = $('#zona'); z.style.left = zonaDa + '%'; z.style.width = larga + '%'; };
+    nuovaZona();
+    let raf = 0, ultimo = performance.now();
+    const muovi = (ora) => {
+      if (app.call !== lc || lc.done) return;
+      const dt = Math.min(50, ora - ultimo); ultimo = ora;
+      x += dir * vel * dt / 10;
+      if (x >= 100) { x = 100; dir = -1; } else if (x <= 0) { x = 0; dir = 1; }
+      $('#ago').style.left = x + '%';
+      raf = requestAnimationFrame(muovi);
+    };
+    raf = requestAnimationFrame(muovi);
+    const vecchio = lc.cleanup;
+    lc.cleanup = () => { vecchio(); cancelAnimationFrame(raf); };
+    $('#stop-btn').onclick = () => {
+      if (lc.done) return;
+      if (x >= zonaDa && x <= zonaDa + larga) {
+        presi++; A.sfx('ok'); $('#stop-bar').style.width = (presi / serve) * 100 + '%';
+        if (presi >= serve) inviaEsito(lc, true); else { vel += 0.2; larga = Math.max(11, larga - 2); nuovaZona(); }
+      } else sbaglio(lc, 'Fuori dalla zona! −10 secondi.');
+    };
   }
 }
 
 function compitoTieniPremuto(lc, secondi, etichetta) {
   const task = $('#call-task');
-  task.innerHTML = `<div class="hold" id="hold">${esc(etichetta)}</div><div class="progress"><div id="hold-bar"></div></div><p class="task-msg" id="hold-msg">Se lo stacchi prima del tempo, muori.</p>`;
+  task.innerHTML = `<div class="hold" id="hold">${esc(etichetta)}</div><div class="progress"><div id="hold-bar"></div></div><p class="task-msg" id="hold-msg">Se lo stacchi prima del tempo perdete 15 secondi e ricominci.</p><p id="call-err2" class="err"></p>`;
   const el = $('#hold');
   let da = null;
   const giu = (e) => { e.preventDefault(); if (lc.done) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignora */ } da = performance.now(); el.classList.add('on'); el.textContent = 'Non staccare…'; };
@@ -629,7 +961,11 @@ function compitoTieniPremuto(lc, secondi, etichetta) {
     if (da === null || lc.done) return;
     const fatto = (performance.now() - da) / 1000;
     da = null; el.classList.remove('on');
-    if (fatto < secondi) inviaEsito(lc, false);
+    if (fatto < secondi) {
+      $('#hold-bar').style.width = '0%';
+      el.textContent = 'Rimetti il dito';
+      sbaglio(lc, 'Hai staccato! −15 secondi. Ricomincia.');
+    }
   };
   el.addEventListener('pointerdown', giu);
   el.addEventListener('pointerup', su);
