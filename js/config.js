@@ -1,0 +1,23 @@
+// Dead Line — configurazione.
+export const CONFIG = {
+  // Libreria di rete (WebRTC). Usa il server pubblico gratuito di PeerJS per far "trovare" i telefoni.
+  peerjsUrl: 'lib/peerjs.min.js',
+
+  // Prefisso degli ID stanza sul server PeerJS: cambialo se vuoi evitare collisioni con altre copie del gioco.
+  prefissoStanza: 'deadline-v1',
+
+  // Server ICE. Con STUN (gratuito) funziona quasi sempre sulla stessa Wi-Fi.
+  // Se qualcuno in 4G/5G non riesce a collegarsi, aggiungi un server TURN (ci sono piani gratuiti, es. Metered):
+  // { urls: 'turn:TUO-SERVER:443', username: '...', credential: '...' }
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ],
+
+  // File audio opzionali: se li metti nella cartella audio/ vengono usati al posto dei suoni generati.
+  audio: {
+    squillo: 'audio/squillo.mp3',
+    urlo: 'audio/urlo.mp3',
+    ambiente: 'audio/ambiente.mp3',
+  },
+};
