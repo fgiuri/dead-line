@@ -67,7 +67,7 @@ Ci sono 16 prove diverse. Alcune si fanno da soli (tenere il dito premuto, girar
 
 ## Installare il gioco sul telefono
 
-Aprite il link del gioco (per esempio `https://TUONOME.github.io/dead-line/`).
+Aprite il link del gioco (per esempio `https://fgiuri.github.io/dead-line/`).
 
 - **iPhone**: aprite il link in **Safari**, premete **Condividi** (il quadrato con la freccia) e poi **Aggiungi alla schermata Home**.
 - **Android**: aprite il link in **Chrome**, premete il menu **⋮** e poi **Installa app** (o **Aggiungi a schermata Home**).
@@ -76,39 +76,11 @@ Da quel momento il gioco ha la sua icona come una normale app.
 
 ---
 
-## Metterlo online la prima volta (GitHub Pages, gratis)
-
-Serve solo un account gratuito su [github.com](https://github.com).
-
-1. Su GitHub premete **New** (nuovo repository). Come nome scrivete `dead-line`, lasciatelo **Public** e premete **Create repository**.
-2. Scompattate il file `Dead-Line.zip` sul computer.
-3. Nella pagina del repository premete **uploading an existing file** (oppure **Add file → Upload files**).
-4. Aprite la cartella scompattata, selezionate **tutto quello che c'è dentro** (file e cartelle) e trascinatelo nella pagina. Attenzione: va caricato il contenuto della cartella, non la cartella stessa.
-5. In fondo premete **Commit changes**.
-6. Andate su **Settings → Pages**. In **Source** scegliete **Deploy from a branch**, come ramo `main` e cartella `/ (root)`, poi **Save**.
-7. Dopo un paio di minuti il gioco è online su `https://TUONOME.github.io/dead-line/` (al posto di TUONOME il vostro nome utente GitHub).
-
----
-
-## Aggiornare il gioco con una nuova versione
-
-Quando ricevete un nuovo `Dead-Line.zip`:
-
-1. Scompattatelo sul computer.
-2. Andate sul vostro repository `dead-line` su GitHub e premete **Add file → Upload files**.
-3. Trascinate dentro **tutto il contenuto** della cartella nuova. I file con lo stesso nome vengono sostituiti da soli.
-4. Premete **Commit changes**.
-5. Aspettate un paio di minuti, poi chiudete e riaprite il gioco sul telefono. Se vedete ancora la versione vecchia, chiudetelo e riapritelo un'altra volta.
-
-> **Importante (solo se modificate i file voi):** il telefono tiene in memoria il gioco per farlo partire più veloce. Per fargli scaricare la versione nuova, nel file `sw.js` c'è una riga con scritto `VERSIONE = 'dl-v6'`: ogni volta che cambiate qualcosa, alzate il numero (`dl-v7`, `dl-v8`…). Le versioni preparate da Claude hanno già il numero giusto.
-
----
-
 ## Provarlo da soli sul computer
 
 Si può provare il gioco aprendo più schede dello stesso browser, una per ogni giocatore, aggiungendo `?locale=1` alla fine del link:
 
-`https://TUONOME.github.io/dead-line/?locale=1`
+`https://fgiuri.github.io/dead-line/?locale=1`
 
 In questa modalità i giocatori sono tutti sullo stesso computer e la rete non serve.
 
